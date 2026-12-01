@@ -11,20 +11,53 @@ rates are 25%, 50%, 75%, and 90% of the measured median throughput.
 The fixed-seed bootstrap resamples repetition medians to estimate a 95%
 confidence interval. Reported latency percentiles are upper bounds from a
 logarithmic histogram with 128 subdivisions per power-of-two range; `max_ns`
-is the observed maximum. The harness validates the delivered IDs and checksum
-for warmup, calibration, measured, and latency runs.
+is the observed maximum.
+
+The validation depends on the run type. Fixed-count calibration, measured
+throughput, and latency runs check that every expected ID is delivered once,
+and verify the delivered count and XOR checksum. Timed warmups check aggregate
+counts and XOR without tracking each ID; matching aggregates cannot establish
+per-item uniqueness.
 
 ## Recommended collection procedure
 
-Use the release build and retain the generated JSON, CSV, and environment
-metadata. For a more stable comparison, collect at least 30 repetitions and
-use a longer duration than the smoke-test sample:
+Use a Release build and keep the generated JSON, CSV, and environment
+metadata together. For a more stable comparison, collect at least 30
+repetitions and use a longer duration than the smoke-test sample.
+
+From the repository root, run this in PowerShell. The script chooses the
+correct executable path for your CMake generator and writes results under the
+ignored `build/` directory, not over the checked-in sample.
 
 ```powershell
 cmake --preset release
-cmake --build --preset release -j
-.\build\release\peak_pulse_perf.exe --scenario all --producers 4 --consumers 4 --capacity 1024 --items 100000 --duration-sec 5 --warmup-sec 2 --repetitions 30 --pin --seed 42 --json docs\perf-results.json --csv docs\perf-results.csv
-python tools\plot_perf.py docs\perf-results.json --output-dir docs\img
+if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed.' }
+
+cmake --build --preset release --config Release --parallel
+if ($LASTEXITCODE -ne 0) { throw 'CMake build failed.' }
+
+$buildDir = '.\build\release'
+$multiConfig = Select-String -Path "$buildDir\CMakeCache.txt" -Pattern '^CMAKE_CONFIGURATION_TYPES:STRING=.+' -Quiet
+$exe = if ($multiConfig) {
+    "$buildDir\Release\peak_pulse_perf.exe"
+} else {
+    "$buildDir\peak_pulse_perf.exe"
+}
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing executable: $exe" }
+
+$outDir = "$buildDir\measurements"
+New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+& $exe --scenario all --producers 4 --consumers 4 --capacity 1024 --items 100000 --duration-sec 5 --warmup-sec 2 --repetitions 30 --pin --seed 42 --json "$outDir\perf-results.json" --csv "$outDir\perf-results.csv"
+if ($LASTEXITCODE -ne 0) { throw 'Benchmark failed; do not use this output.' }
+
+```
+
+To generate charts, run this in the same PowerShell session:
+
+```powershell
+python -m pip install -r tools\requirements.txt
+if ($LASTEXITCODE -ne 0) { throw 'Plotting dependencies could not be installed.' }
+python tools\plot_perf.py "$outDir\perf-results.json" --output-dir "$outDir\img"
 ```
 
 For defensible comparisons, run on an otherwise idle machine, pin workers to
