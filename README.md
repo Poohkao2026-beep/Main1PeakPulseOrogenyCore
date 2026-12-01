@@ -229,3 +229,7 @@ and limitations.
 ## License
 
 Released under the [MIT License](LICENSE).
+
+## Queue semantics and specialized SPSC
+
+See [queue contracts and validation limits](docs/queue-contract.md). A specialized SPSC queue and optional compact MPMC slots are available; performance comparisons are pending. The MPMC queue's try operations can report unavailable during an unpublished reservation. Its approximate size is not a shutdown signal.

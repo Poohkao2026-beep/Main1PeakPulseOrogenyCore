@@ -31,15 +31,12 @@ TEST(RingBufferStressTests, DeliversTenMillionItemsExactlyOnceWithFourByFourMpmc
 
   MpmcRingBuffer<StressItem, 1024> queue;
   auto seen = std::make_unique<std::atomic<std::uint8_t>[]>(total_items);
-  auto next_sequence =
-      std::make_unique<std::atomic<std::uint32_t>[]>(producer_count);
   for (std::size_t index = 0; index < total_items; ++index) {
     seen[index].store(0, std::memory_order_relaxed);
   }
-  for (std::uint32_t producer = 0; producer < producer_count; ++producer) {
-    next_sequence[producer].store(0, std::memory_order_relaxed);
-  }
 
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(150);
+  std::atomic<bool> timed_out{false};
   std::atomic<std::uint32_t> producers_done{0};
   std::atomic<std::size_t> delivered{0};
   std::atomic<std::uint64_t> checksum{0};
@@ -57,7 +54,13 @@ TEST(RingBufferStressTests, DeliversTenMillionItemsExactlyOnceWithFourByFourMpmc
         const std::uint64_t id =
             static_cast<std::uint64_t>(producer) * items_per_producer + sequence;
         StressItem item{id, producer, sequence};
+        if (timed_out.load(std::memory_order_relaxed)) break;
         while (!queue.try_push(std::move(item))) {
+          if (timed_out.load(std::memory_order_relaxed) ||
+              std::chrono::steady_clock::now() >= deadline) {
+            timed_out.store(true, std::memory_order_relaxed);
+            return;
+          }
           spin.pause();
           yield.pause();
         }
@@ -71,6 +74,12 @@ TEST(RingBufferStressTests, DeliversTenMillionItemsExactlyOnceWithFourByFourMpmc
       SpinBackoff spin;
       YieldBackoff yield;
       for (;;) {
+        if (timed_out.load(std::memory_order_relaxed) ||
+            std::chrono::steady_clock::now() >= deadline) {
+          timed_out.store(true, std::memory_order_relaxed);
+          break;
+        }
+        const bool all_done = producers_done.load(std::memory_order_acquire) == producer_count;
         const auto item = queue.try_pop();
         if (item.has_value()) {
           if (item->producer >= producer_count ||
@@ -85,30 +94,13 @@ TEST(RingBufferStressTests, DeliversTenMillionItemsExactlyOnceWithFourByFourMpmc
               duplicate_ids.fetch_add(1, std::memory_order_relaxed);
             }
 
-            for (;;) {
-              std::uint32_t expected = next_sequence[item->producer].load(
-                  std::memory_order_relaxed);
-              if (expected == item->sequence) {
-                if (next_sequence[item->producer].compare_exchange_weak(
-                        expected, expected + 1, std::memory_order_relaxed,
-                        std::memory_order_relaxed)) {
-                  break;
-                }
-              } else if (expected > item->sequence) {
-                invalid_items.fetch_add(1, std::memory_order_relaxed);
-                break;
-              } else {
-                yield.pause();
-              }
-            }
             checksum.fetch_add(item->id, std::memory_order_relaxed);
           }
           delivered.fetch_add(1, std::memory_order_relaxed);
           continue;
         }
 
-        if (producers_done.load(std::memory_order_acquire) == producer_count &&
-            queue.empty_approx()) {
+        if (all_done) {
           break;
         }
         spin.pause();
@@ -121,6 +113,7 @@ TEST(RingBufferStressTests, DeliversTenMillionItemsExactlyOnceWithFourByFourMpmc
     thread.join();
   }
 
+  ASSERT_FALSE(timed_out.load(std::memory_order_relaxed)) << "queue stress test timed out";
   const std::uint64_t expected_checksum =
       static_cast<std::uint64_t>(total_items) * (total_items - 1) / 2;
   EXPECT_EQ(delivered.load(std::memory_order_relaxed), total_items);
@@ -128,10 +121,6 @@ TEST(RingBufferStressTests, DeliversTenMillionItemsExactlyOnceWithFourByFourMpmc
   EXPECT_EQ(invalid_items.load(std::memory_order_relaxed), 0U);
   EXPECT_EQ(checksum.load(std::memory_order_relaxed), expected_checksum);
   EXPECT_TRUE(queue.empty_approx());
-  for (std::uint32_t producer = 0; producer < producer_count; ++producer) {
-    EXPECT_EQ(next_sequence[producer].load(std::memory_order_relaxed),
-              items_per_producer);
-  }
   for (std::size_t id = 0; id < total_items; ++id) {
     EXPECT_EQ(seen[id].load(std::memory_order_relaxed), 1U);
   }

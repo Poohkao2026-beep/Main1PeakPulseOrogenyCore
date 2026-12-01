@@ -52,6 +52,7 @@ if(PEAK_PULSE_BUILD_TESTS)
     peak_pulse_tests
     tests/ring_buffer_tests.cpp
     tests/ring_buffer_stress_tests.cpp
+    tests/queue_contract_tests.cpp
     tests/perf_statistics_tests.cpp
   )
   set_target_properties(

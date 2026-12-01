@@ -19,20 +19,8 @@
 
 namespace peak_pulse {
 
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winterference-size"
-#endif
-#if defined(__cpp_lib_hardware_interference_size) && \
-    __cpp_lib_hardware_interference_size >= 201703L
-inline constexpr std::size_t cache_line_size =
-    std::hardware_destructive_interference_size;
-#else
+// Stable public layout across compiler target flags. Tune by explicit policy.
 inline constexpr std::size_t cache_line_size = 64;
-#endif
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 static_assert(cache_line_size >= alignof(std::atomic<std::size_t>));
 
@@ -56,7 +44,8 @@ inline constexpr std::memory_order sequence_publication_order =
 
 }
 
-template <NothrowMoveConstructible T, std::size_t Capacity>
+template <NothrowMoveConstructible T, std::size_t Capacity,
+          bool PadSlots = true>
 class MpmcRingBuffer final {
   // With capacity one, the occupied sequence (position + 1) aliases the
   // next producer lap's free sequence; full and reusable cannot be distinguished.
@@ -65,7 +54,8 @@ class MpmcRingBuffer final {
   static_assert(Capacity <= (static_cast<std::size_t>(-1) / 2),
                 "Capacity must be less than half the unsigned index range");
 
-  struct alignas(cache_line_size) Slot final {
+  struct alignas(alignof(T) > (PadSlots ? cache_line_size : alignof(std::atomic<std::size_t>))
+                     ? alignof(T) : (PadSlots ? cache_line_size : alignof(std::atomic<std::size_t>))) Slot final {
     std::atomic<std::size_t> sequence{0};
     alignas(T) std::byte storage[sizeof(T)];
   };
@@ -98,7 +88,9 @@ class MpmcRingBuffer final {
   MpmcRingBuffer(MpmcRingBuffer&&) = delete;
   MpmcRingBuffer& operator=(MpmcRingBuffer&&) = delete;
 
-  [[nodiscard]] bool try_push(T&& value) noexcept {
+  template <typename... Args>
+    requires std::is_nothrow_constructible_v<T, Args...>
+  [[nodiscard]] bool try_emplace(Args&&... args) noexcept {
     std::size_t position = enqueue_position_.load(std::memory_order_relaxed);
     Slot* slot = nullptr;
 
@@ -124,47 +116,25 @@ class MpmcRingBuffer final {
       }
     }
 
-    std::construct_at(raw_storage(*slot), std::move(value));
+    std::construct_at(raw_storage(*slot), std::forward<Args>(args)...);
     // Release publishes the constructed object to a consumer's acquire load.
     slot->sequence.store(position + 1,
                          detail::sequence_publication_order);
     return true;
+  }
+
+  [[nodiscard]] bool try_push(T&& value) noexcept {
+    return try_emplace(std::move(value));
   }
 
   [[nodiscard]] bool try_push(const T& value) noexcept
     requires std::is_nothrow_copy_constructible_v<T>
   {
-    std::size_t position = enqueue_position_.load(std::memory_order_relaxed);
-    Slot* slot = nullptr;
-
-    for (;;) {
-      slot = &slots_[position & index_mask];
-      // Acquire pairs with the consumer's release after freeing this slot.
-      const std::size_t sequence =
-          slot->sequence.load(std::memory_order_acquire);
-      const std::size_t difference = sequence - position;
-
-      if (difference == 0) {
-        // The relaxed CAS reserves a unique position; it does not publish T.
-        if (enqueue_position_.compare_exchange_weak(
-                position, position + 1, std::memory_order_relaxed,
-                std::memory_order_relaxed)) {
-          break;
-        }
-      } else if (difference < half_index_range) {
-        position = enqueue_position_.load(std::memory_order_relaxed);
-      } else {
-        return false;
-      }
-    }
-
-    std::construct_at(raw_storage(*slot), value);
-    // Release publishes the constructed object to a consumer's acquire load.
-    slot->sequence.store(position + 1,
-                         detail::sequence_publication_order);
-    return true;
+    return try_emplace(value);
   }
 
+  // An unpublished head reservation can cause a false empty result.
+  // This is a try-operation, not a linearizable empty observation.
   [[nodiscard]] std::optional<T> try_pop() noexcept {
     std::size_t position = dequeue_position_.load(std::memory_order_relaxed);
     Slot* slot = nullptr;
@@ -199,12 +169,15 @@ class MpmcRingBuffer final {
     return result;
   }
 
+  // Reservation count only; never use as a concurrent termination condition.
   [[nodiscard]] std::size_t size_approx() const noexcept {
     const std::size_t enqueued =
         enqueue_position_.load(std::memory_order_relaxed);
     const std::size_t dequeued =
         dequeue_position_.load(std::memory_order_relaxed);
     const std::size_t observed = enqueued - dequeued;
+    // Independent snapshots may observe a newer dequeue reservation.
+    if (observed >= half_index_range) return 0;
     return observed < Capacity ? observed : Capacity;
   }
 
