@@ -4,12 +4,11 @@
 [![CMake](https://img.shields.io/badge/CMake-3.25%2B-green.svg)](https://cmake.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-brightgreen.svg)](LICENSE)
 
-PeakPulse Orogeny Core is an early-stage C++20 library for passing messages
-through a bounded multi-producer/multi-consumer (MPMC) ring buffer. It includes
-GoogleTest unit and stress tests and a benchmark harness with JSON and CSV
-output. The long-term goal is to model 3D geological stress propagation and feed
-the simulation with telemetry. The simulation and ingestion pipeline are not
-implemented today.
+PeakPulse is a C++20 queue for passing messages between producer and consumer
+threads with a fixed amount of queue storage. It reports full and empty
+states, so your code can decide whether to retry, drop, or back off. This
+early-stage library includes tests and a benchmark harness.
+Telemetry ingestion and a 3D geological simulation are planned, not shipped.
 
 ## Build and test
 
@@ -58,28 +57,28 @@ real-time deadlines.
 ## Performance harness
 
 `peak_pulse_perf` compares the ring buffer with a `std::mutex` and `std::deque`
-baseline. It checks delivered counts and checksums and marks a mismatch invalid.
-These aggregate checks detect many delivery errors but are not proof that each
-individual item was delivered exactly once.
+baseline. Fixed-count runs check for missing and duplicate IDs as well as
+counts and XOR checksums. Timed warmups only check aggregate counts and XOR.
+A failed validation invalidates the run.
 
 ```sh
 cmake --preset release
 cmake --build --preset release --config Release
+mkdir -p build/release/measurements
 ./build/release/peak_pulse_perf \
   --scenario all --producers 4 --consumers 4 --capacity 1024 \
   --items 100000 --duration-sec 5 --warmup-sec 2 --repetitions 30 \
-  --seed 42 --json docs/perf-results.json --csv docs/perf-results.csv
+  --seed 42 --json build/release/measurements/perf-results.json --csv build/release/measurements/perf-results.csv
 ```
 
-On Windows with the Visual Studio generator, the executable is
-`build/release/Release/peak_pulse_perf.exe`. With a single-config generator
-such as Ninja, omit the inner `Release/` directory.
+For Windows, follow the [PowerShell steps](docs/benchmarking.md#recommended-collection-procedure),
+which select the right executable for both Visual Studio and Ninja.
 
 To plot the output:
 
 ```sh
 python -m pip install -r tools/requirements.txt
-python tools/plot_perf.py docs/perf-results.json --output-dir docs/img
+python tools/plot_perf.py build/release/measurements/perf-results.json --output-dir build/release/measurements/img
 ```
 
 The checked-in figures demonstrate the measurement and plotting pipeline.
