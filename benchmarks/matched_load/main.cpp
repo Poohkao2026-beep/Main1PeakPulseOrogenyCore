@@ -134,8 +134,9 @@ int main(int argc, char** argv) {
   if (argc > 2) return 2;
   if (argc == 2) {
     const std::string_view arg{argv[1]};
-    const auto r = std::from_chars(arg.begin(), arg.end(), rate);
-    if (r.ec != std::errc{} || r.ptr != arg.end() || rate < 10'000 || rate > 2'000'000) {
+    const char* const end = arg.data() + arg.size();
+    const auto r = std::from_chars(arg.data(), end, rate);
+    if (r.ec != std::errc{} || r.ptr != end || rate < 10'000 || rate > 2'000'000) {
       std::cerr << "Expected one offered rate, 10000 to 2000000 items/s\n";
       return 2;
     }
