@@ -1,6 +1,13 @@
 # PeakPulse Core: product verification
 
-## What the queue guarantees
+## Choose the queue by thread ownership
+
+| Queue | Participants | Progress contract |
+| --- | --- | --- |
+| [`SpscRingBuffer`](spsc.md) | One producer, one consumer | No locks, reservation gaps, or retries inside either try operation on supported targets |
+| `MpmcRingBuffer` | Multiple producers and consumers | A stalled slot owner can delay successful FIFO progress |
+
+## What the MPMC queue guarantees
 
 This is a bounded, preallocated C++20 MPMC ring with a try-style API. On the measured x86-64 host, its index and sequence atomics report lock-free. **That does not make the queue strictly lock-free.** A producer advances the reservation index, constructs the value, and then publishes the slot. If it stalls before publication, later producers may complete, but consumers can’t skip the unpublished head. A consumer can likewise delay reuse by pausing after reservation and before releasing the slot.
 
@@ -25,7 +32,7 @@ find_package(PeakPulseOrogenyCore 0.1.0 EXACT CONFIG REQUIRED)
 target_link_libraries(your_target PRIVATE peak_pulse::peak_pulse)
 ```
 
-The install is versioned and relocatable. In this evidence run the installed prefix had a space in its path and was moved to a different directory before the consumer configured. The top-level build and public headers are unchanged.
+The install is versioned and relocatable. In this evidence run the installed prefix had a space in its path and was moved to a different directory before the consumer configured. The top-level build and the existing MPMC API are unchanged. The separate SPSC header installs alongside the original headers.
 
 ## Reproduce the progress contract and same-rate latency runs
 

@@ -24,13 +24,19 @@ jobs:
           cmake -S tests/progress_contract -B build/progress-ci -DCMAKE_BUILD_TYPE=Release
           cmake --build build/progress-ci --config Release
           ctest --test-dir build/progress-ci -C Release --output-on-failure --no-tests=error
+      - name: Compile the reproducible benchmark programs
+        run: |
+          cmake -S benchmarks/matched_load -B build/benchmark-ci -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/benchmark-ci --config Release
       - name: Install and relocate the header-only SDK
         run: |
+          workspace="${GITHUB_WORKSPACE//\\//}"
           cmake -S packaging -B build/package-ci
-          cmake --install build/package-ci --config Release --prefix "$PWD/build/prefix original"
-          cmake -E rename "$PWD/build/prefix original" "$PWD/build/relocated-sdk"
+          cmake --install build/package-ci --config Release --prefix "$workspace/build/prefix original"
+          cmake -E rename "$workspace/build/prefix original" "$workspace/build/relocated-sdk"
       - name: Consume the relocated SDK in a separate project
         run: |
-          cmake -S packaging/consumer -B build/consumer-ci "-DCMAKE_PREFIX_PATH=$PWD/build/relocated-sdk"
+          workspace="${GITHUB_WORKSPACE//\\//}"
+          cmake -S packaging/consumer -B build/consumer-ci "-DCMAKE_PREFIX_PATH=$workspace/build/relocated-sdk"
           cmake --build build/consumer-ci --config Release
           ctest --test-dir build/consumer-ci -C Release --output-on-failure --no-tests=error
