@@ -1,0 +1,36 @@
+name: Product contract
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract-and-sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Build and test the queue progress contract
+        run: |
+          cmake -S tests/progress_contract -B build/progress-ci -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/progress-ci --config Release
+          ctest --test-dir build/progress-ci -C Release --output-on-failure --no-tests=error
+      - name: Install and relocate the header-only SDK
+        run: |
+          cmake -S packaging -B build/package-ci
+          cmake --install build/package-ci --config Release --prefix "$PWD/build/prefix original"
+          cmake -E rename "$PWD/build/prefix original" "$PWD/build/relocated-sdk"
+      - name: Consume the relocated SDK in a separate project
+        run: |
+          cmake -S packaging/consumer -B build/consumer-ci "-DCMAKE_PREFIX_PATH=$PWD/build/relocated-sdk"
+          cmake --build build/consumer-ci --config Release
+          ctest --test-dir build/consumer-ci -C Release --output-on-failure --no-tests=error
