@@ -1,15 +1,64 @@
 # PeakPulse Orogeny Core
 
+[![CI](https://github.com/Poohkao2026-beep/Main1PeakPulseOrogenyCore/actions/workflows/ci.yml/badge.svg)](https://github.com/Poohkao2026-beep/Main1PeakPulseOrogenyCore/actions/workflows/ci.yml)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
 [![CMake](https://img.shields.io/badge/CMake-3.25%2B-green.svg)](https://cmake.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-brightgreen.svg)](LICENSE)
 
-PeakPulse is a header-only C++20 library of bounded queues for passing messages
-between threads with a fixed amount of storage: an MPMC queue for many producers
-and consumers, and an [SPSC queue](docs/spsc.md) for exactly one of each. It reports full and empty
-states, so your code can decide whether to retry, drop, or back off. This
-early-stage library includes tests and a benchmark harness.
-Telemetry ingestion and a 3D geological simulation are planned, not shipped.
+Bounded, allocation-free queues for passing messages between threads, in one
+header-only C++20 library: an MPMC queue for many producers and consumers, and
+an [SPSC queue](docs/spsc.md) for exactly one of each. When a queue is full or
+empty it says so immediately, and your code decides whether to retry, drop, or
+back off.
+
+**What is verified, on every push:**
+
+- Exactly-once delivery of 10 million items through a 4-producer, 4-consumer queue.
+- FIFO order, wraparound, full and empty states, and that every element is destroyed exactly once.
+- Clean runs under ThreadSanitizer, AddressSanitizer and UBSan on Linux.
+- Builds and tests with GCC on Linux and MSVC on Windows.
+- `find_package` from an installed copy that has been moved to a different directory.
+
+**What it does not claim:** the MPMC queue is not strictly lock-free (see
+[Queue design](#queue-design)), and the checked-in benchmark figures are not a
+performance claim.
+
+## Use it
+
+```cpp
+#include <peak_pulse/ring_buffer.hpp>
+
+#include <cstdio>
+#include <thread>
+
+int main() {
+  peak_pulse::MpmcRingBuffer<int, 1024> queue;  // capacity: power of two, >= 2
+
+  std::jthread producer([&] {
+    for (int i = 0; i < 100'000; ++i) {
+      while (!queue.try_push(i)) {
+        std::this_thread::yield();  // full: your choice to retry, drop, or back off
+      }
+    }
+  });
+
+  long long sum = 0;
+  for (int received = 0; received < 100'000;) {
+    if (auto value = queue.try_pop()) {  // std::optional<int>; empty when nothing is ready
+      sum += *value;
+      ++received;
+    }
+  }
+  std::printf("sum=%lld\n", sum);  // sum=4999950000
+}
+```
+
+From CMake, after [installing](examples/installed-consumer/README.md) the library:
+
+```cmake
+find_package(PeakPulseOrogenyCore 0.1.0 EXACT CONFIG REQUIRED)
+target_link_libraries(your_target PRIVATE peak_pulse::peak_pulse)
+```
 
 ## Build and test
 
@@ -38,9 +87,7 @@ and a performance-harness smoke test that checks JSON output.
 
 Sanitizer support depends on the compiler and platform. TSan is not available
 with MSVC; CI runs the `asan` and `tsan` presets on Linux. See the
-[Actions results](https://github.com/Poohkao2026-beep/Main1PeakPulseOrogenyCore/actions) for checks on specific commits, and the
-[installed CMake example](examples/installed-consumer/README.md) to consume the
-library outside this source tree.
+[Actions results](https://github.com/Poohkao2026-beep/Main1PeakPulseOrogenyCore/actions) for checks on specific commits.
 
 ## Queue design
 
@@ -90,11 +137,14 @@ and see the [benchmark methodology](docs/benchmarking.md).
 
 ## Roadmap
 
+The library is the first layer of a larger planned system. None of the items
+below has shipped.
+
 - [ ] Fixed-size block memory pool with an ABA-safe free list
 - [ ] Telemetry message types and ingestion
 - [ ] 3D structure-of-arrays grid and stress-propagation model with numerical validation
 - [ ] Worker pool, simulation loop, and graceful drain
-- [ ] Broader sanitizer coverage and a benchmark regression gate
+- [ ] A benchmark regression gate on pinned hardware
 
 ## License
 
