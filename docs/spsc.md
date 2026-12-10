@@ -32,12 +32,10 @@ const bool received = channel.try_pop(next);
 ## Verify
 
 ```sh
-cmake -S tests/progress_contract -B build/progress -DCMAKE_BUILD_TYPE=Release
-cmake --build build/progress --config Release
-ctest --test-dir build/progress -C Release --output-on-failure --no-tests=error
-cmake -S benchmarks/matched_load -B build/matched -DCMAKE_BUILD_TYPE=Release
-cmake --build build/matched --config Release
-./build/matched/peak_pulse_spsc_pair
+cmake --preset release
+cmake --build --preset release --config Release
+ctest --preset release -C Release -R spsc --output-on-failure
+./build/release/peak_pulse_spsc_pair
 ```
 
 With a multi-config generator the executable is in the `Release` subdirectory. Tests check empty/full behavior, preservation of an output on failure, exact FIFO order and payload integrity for 2,050,000 concurrent messages, repeated wrapping, peers held inactive by explicit synchronization, and SDK consumption. The benchmark separately validates every transferred sequence; timing is not a pass/fail gate. The Linux SPSC tests also passed standalone ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer builds; leak detection was disabled, so no leak-check result is claimed.

@@ -99,70 +99,13 @@ class MpmcRingBuffer final {
   MpmcRingBuffer& operator=(MpmcRingBuffer&&) = delete;
 
   [[nodiscard]] bool try_push(T&& value) noexcept {
-    std::size_t position = enqueue_position_.load(std::memory_order_relaxed);
-    Slot* slot = nullptr;
-
-    for (;;) {
-      slot = &slots_[position & index_mask];
-      // Acquire pairs with the consumer's release after freeing this slot.
-      const std::size_t sequence =
-          slot->sequence.load(std::memory_order_acquire);
-      const std::size_t difference = sequence - position;
-
-      if (difference == 0) {
-        // The relaxed CAS reserves a unique position; it does not publish T.
-        if (enqueue_position_.compare_exchange_weak(
-                position, position + 1, std::memory_order_relaxed,
-                std::memory_order_relaxed)) {
-          break;
-        }
-      } else if (difference < half_index_range) {
-        // A later sequence means another producer advanced the reservation.
-        position = enqueue_position_.load(std::memory_order_relaxed);
-      } else {
-        return false;
-      }
-    }
-
-    std::construct_at(raw_storage(*slot), std::move(value));
-    // Release publishes the constructed object to a consumer's acquire load.
-    slot->sequence.store(position + 1,
-                         detail::sequence_publication_order);
-    return true;
+    return emplace_back(std::move(value));
   }
 
   [[nodiscard]] bool try_push(const T& value) noexcept
     requires std::is_nothrow_copy_constructible_v<T>
   {
-    std::size_t position = enqueue_position_.load(std::memory_order_relaxed);
-    Slot* slot = nullptr;
-
-    for (;;) {
-      slot = &slots_[position & index_mask];
-      // Acquire pairs with the consumer's release after freeing this slot.
-      const std::size_t sequence =
-          slot->sequence.load(std::memory_order_acquire);
-      const std::size_t difference = sequence - position;
-
-      if (difference == 0) {
-        // The relaxed CAS reserves a unique position; it does not publish T.
-        if (enqueue_position_.compare_exchange_weak(
-                position, position + 1, std::memory_order_relaxed,
-                std::memory_order_relaxed)) {
-          break;
-        }
-      } else if (difference < half_index_range) {
-        position = enqueue_position_.load(std::memory_order_relaxed);
-      } else {
-        return false;
-      }
-    }
-
-    std::construct_at(raw_storage(*slot), value);
-    // Release publishes the constructed object to a consumer's acquire load.
-    slot->sequence.store(position + 1,
-                         detail::sequence_publication_order);
-    return true;
+    return emplace_back(value);
   }
 
   [[nodiscard]] std::optional<T> try_pop() noexcept {
@@ -229,6 +172,40 @@ class MpmcRingBuffer final {
   }
 
  private:
+  template <typename Arg>
+  [[nodiscard]] bool emplace_back(Arg&& arg) noexcept {
+    std::size_t position = enqueue_position_.load(std::memory_order_relaxed);
+    Slot* slot = nullptr;
+
+    for (;;) {
+      slot = &slots_[position & index_mask];
+      // Acquire pairs with the consumer's release after freeing this slot.
+      const std::size_t sequence =
+          slot->sequence.load(std::memory_order_acquire);
+      const std::size_t difference = sequence - position;
+
+      if (difference == 0) {
+        // The relaxed CAS reserves a unique position; it does not publish T.
+        if (enqueue_position_.compare_exchange_weak(
+                position, position + 1, std::memory_order_relaxed,
+                std::memory_order_relaxed)) {
+          break;
+        }
+      } else if (difference < half_index_range) {
+        // A later sequence means another producer advanced the reservation.
+        position = enqueue_position_.load(std::memory_order_relaxed);
+      } else {
+        return false;
+      }
+    }
+
+    std::construct_at(raw_storage(*slot), std::forward<Arg>(arg));
+    // Release publishes the constructed object to a consumer's acquire load.
+    slot->sequence.store(position + 1,
+                         detail::sequence_publication_order);
+    return true;
+  }
+
   [[nodiscard]] static T* object_at(Slot& slot) noexcept {
     return std::launder(reinterpret_cast<T*>(slot.storage));
   }

@@ -1,6 +1,7 @@
 function(peak_pulse_configure_warnings target)
   if(MSVC)
-    target_compile_options(${target} PRIVATE /W4 /permissive- /EHs-c- /GR-)
+    # C4324: structure padded due to alignas; the cache-line padding is intentional.
+    target_compile_options(${target} PRIVATE /W4 /permissive- /EHs-c- /GR- /wd4324)
     target_compile_definitions(${target} PRIVATE _HAS_EXCEPTIONS=0)
     if(PEAK_PULSE_WARNINGS_AS_ERRORS)
       target_compile_options(${target} PRIVATE /WX)

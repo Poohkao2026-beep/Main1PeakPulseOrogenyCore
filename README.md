@@ -4,8 +4,9 @@
 [![CMake](https://img.shields.io/badge/CMake-3.25%2B-green.svg)](https://cmake.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-brightgreen.svg)](LICENSE)
 
-PeakPulse is a C++20 queue for passing messages between producer and consumer
-threads with a fixed amount of queue storage. It reports full and empty
+PeakPulse is a header-only C++20 library of bounded queues for passing messages
+between threads with a fixed amount of storage: an MPMC queue for many producers
+and consumers, and an [SPSC queue](docs/spsc.md) for exactly one of each. It reports full and empty
 states, so your code can decide whether to retry, drop, or back off. This
 early-stage library includes tests and a benchmark harness.
 Telemetry ingestion and a 3D geological simulation are planned, not shipped.
@@ -25,7 +26,8 @@ ctest --preset dev -C Debug --output-on-failure --no-tests=error
 The explicit configuration also works with multi-config generators such as
 Visual Studio. The suite covers FIFO order, full and empty states, wraparound,
 element lifetime, and delivery in a 10-million-item MPMC stress test. It also
-runs a performance-harness smoke test that checks JSON output.
+runs the [progress-contract tests](docs/product-verification.md) for both queues
+and a performance-harness smoke test that checks JSON output.
 
 | Preset | Purpose |
 | --- | --- |
@@ -35,7 +37,7 @@ runs a performance-harness smoke test that checks JSON output.
 | `release` | Optimized build, with LTO where supported |
 
 Sanitizer support depends on the compiler and platform. TSan is not available
-with MSVC; use a supported Linux toolchain. See the
+with MSVC; CI runs the `asan` and `tsan` presets on Linux. See the
 [Actions results](https://github.com/Poohkao2026-beep/Main1PeakPulseOrogenyCore/actions) for checks on specific commits, and the
 [installed CMake example](examples/installed-consumer/README.md) to consume the
 library outside this source tree.
