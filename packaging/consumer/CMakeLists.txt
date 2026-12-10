@@ -1,7 +1,0 @@
-cmake_minimum_required(VERSION 3.25)
-project(PeakPulseFindPackageSmoke LANGUAGES CXX)
-include(CTest)
-find_package(PeakPulseOrogenyCore 0.1.0 EXACT CONFIG REQUIRED)
-add_executable(peak_pulse_package_smoke main.cpp)
-target_link_libraries(peak_pulse_package_smoke PRIVATE peak_pulse::peak_pulse)
-add_test(NAME peak_pulse_package_smoke COMMAND peak_pulse_package_smoke)

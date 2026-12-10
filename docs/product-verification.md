@@ -15,15 +15,8 @@ Treat a failed try call as “not available now,” not a proof that the entire 
 
 ## Build a consumer as a separate project
 
-No GoogleTest or Google Benchmark is needed to install the header-only SDK. Run from the repository root:
-
-```sh
-cmake -S packaging -B build/package-sdk
-cmake --install build/package-sdk --prefix "$PWD/build/peakpulse-sdk"
-cmake -S packaging/consumer -B build/package-consumer -DCMAKE_PREFIX_PATH="$PWD/build/peakpulse-sdk"
-cmake --build build/package-consumer --config Release
-ctest --test-dir build/package-consumer -C Release --output-on-failure --no-tests=error
-```
+No GoogleTest or Google Benchmark is needed to install the header-only library. See the
+[installed consumer example](../examples/installed-consumer/README.md) for the full steps.
 
 In a consumer project, use:
 
@@ -32,18 +25,16 @@ find_package(PeakPulseOrogenyCore 0.1.0 EXACT CONFIG REQUIRED)
 target_link_libraries(your_target PRIVATE peak_pulse::peak_pulse)
 ```
 
-The install is versioned and relocatable. In this evidence run the installed prefix had a space in its path and was moved to a different directory before the consumer configured. The top-level build and the existing MPMC API are unchanged. The separate SPSC header installs alongside the original headers.
+The install is versioned and relocatable: CI installs to a prefix with a space in its path and moves it before the consumer configures. The SPSC header installs alongside the MPMC header.
 
 ## Reproduce the progress contract and same-rate latency runs
 
 ```sh
-cmake -S tests/progress_contract -B build/progress -DCMAKE_BUILD_TYPE=Release
-cmake --build build/progress --config Release
-ctest --test-dir build/progress -C Release --verbose --no-tests=error
-cmake -S benchmarks/matched_load -B build/matched -DCMAKE_BUILD_TYPE=Release
-cmake --build build/matched --config Release
-./build/matched/peak_pulse_matched_load 30000
-./build/matched/peak_pulse_matched_load 300000
+cmake --preset release
+cmake --build --preset release --config Release
+ctest --preset release -C Release -R contract --verbose
+./build/release/peak_pulse_matched_load 30000
+./build/release/peak_pulse_matched_load 300000
 ```
 
 For multi-config generators, select the executable from the `Release` subdirectory. The progress test pauses move construction with semaphores, not sleeps. The same-rate benchmark uses 4 producers, 4 consumers, capacity 1,024, a deterministic offered schedule, one shared rate for both queues, and a preallocated mutex array baseline. It measures scheduled time to completed pop, including scheduler delay, rather than only successful dequeue time. Every item ID must be delivered once. It alternates implementation order over three repeats and emits raw p50/p95/p99/max and push retries. No timing threshold runs in CI.
@@ -54,7 +45,7 @@ The original throughput harness still compares against its mutex + deque baselin
 
 The Linux evidence bundle includes the repository’s full Release test results, separate sanitizer logs, raw JSON/CSV from both existing benchmark programs, and raw CSV from the fixed-rate comparison. TSan and ASan/UBSan are separate builds. The ASan/UBSan suite was rerun with leak detection disabled after LeakSanitizer could not run in the host environment; do not cite that as a leak check.
 
-If strict successful progress under arbitrary thread suspension is a product requirement, change the design rather than renaming this implementation. Specify the precise progress and failed-try semantics first, then test a new design against adversarial schedules. Another product gate is an idle, pinned Windows/Linux benchmark run with recorded affinity and longer repetitions. The new CI workflow focuses on functional contracts and consumer packaging, not on performance claims.
+If strict successful progress under arbitrary thread suspension is a product requirement, change the design rather than renaming this implementation. Specify the precise progress and failed-try semantics first, then test a new design against adversarial schedules. Another product gate is an idle, pinned Windows/Linux benchmark run with recorded affinity and longer repetitions. CI covers functional contracts, sanitizers and consumer packaging, not performance claims.
 
 ## Measured snapshot: 2026-12-03
 

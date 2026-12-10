@@ -70,7 +70,7 @@ the JSON schema.
 
 The `std::deque` baseline may allocate while pushing; that allocator cost is
 part of the baseline being measured. The ring-buffer hot path itself does not
-allocate. The checked-in `perf-results.json` is a short, unpinned Windows
+allocate. The checked-in [`perf-results.json`](../benchmarks/results/perf-results.json) is a short, unpinned Windows
 sample (three repetitions with a 0.1-second requested duration) intended to
 exercise the output and chart pipeline, not to support a general performance
 claim. The throughput chart compares workload shapes with different thread

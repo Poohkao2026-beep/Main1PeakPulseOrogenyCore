@@ -1,10 +1,10 @@
 # Use an installed PeakPulse queue from CMake
 
-This standalone example links the installed C++20 queue without using the
-PeakPulse source tree as a subdirectory. Its test verifies FIFO order, a
-rejected push to a full queue, and reuse of a freed slot.
+This standalone example links the installed headers without using the PeakPulse
+source tree as a subdirectory. Its test checks FIFO order, a rejected push to a
+full queue, reuse of a freed slot, and the one-slot SPSC channel.
 
-From the PeakPulse repository root, install the headers and target export:
+From the PeakPulse repository root, install the headers and package files:
 
 ```sh
 cmake -S . -B build/package -DPEAK_PULSE_BUILD_TESTS=OFF -DPEAK_PULSE_BUILD_BENCHMARKS=OFF
@@ -19,8 +19,9 @@ cmake --build build/consumer --config Release
 ctest --test-dir build/consumer -C Release --output-on-failure
 ```
 
-The current install exports `peak_pulse::peak_pulse` but does not provide a
-package config file, so the example imports the generated targets file
-directly. For a custom installation layout, pass
-`-DPEAK_PULSE_TARGETS_FILE=/absolute/path/to/PeakPulseOrogenyCoreTargets.cmake`
-instead of relying on the prefix search.
+In your own project:
+
+```cmake
+find_package(PeakPulseOrogenyCore 0.1.0 EXACT CONFIG REQUIRED)
+target_link_libraries(your_target PRIVATE peak_pulse::peak_pulse)
+```

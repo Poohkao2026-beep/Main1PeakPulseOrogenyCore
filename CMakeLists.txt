@@ -12,6 +12,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
 include(CTest)
 include(cmake/ProjectOptions.cmake)
 include(cmake/CompilerWarnings.cmake)
@@ -42,27 +43,28 @@ target_include_directories(
 target_compile_features(peak_pulse INTERFACE cxx_std_20)
 
 find_package(Threads REQUIRED)
+target_link_libraries(peak_pulse INTERFACE Threads::Threads)
+
+# Builds a small program against the library with the project's warning and
+# sanitizer settings.
+function(peak_pulse_add_program target)
+  add_executable(${target} ${ARGN})
+  target_link_libraries(${target} PRIVATE peak_pulse)
+  peak_pulse_configure_project_target(${target})
+endfunction()
 
 if(PEAK_PULSE_BUILD_TESTS)
   enable_testing()
   include(cmake/Dependencies.cmake)
   peak_pulse_fetch_gtest()
 
-  add_executable(
+  peak_pulse_add_program(
     peak_pulse_tests
     tests/ring_buffer_tests.cpp
     tests/ring_buffer_stress_tests.cpp
     tests/perf_statistics_tests.cpp
   )
-  set_target_properties(
-    peak_pulse_tests
-    PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
-  )
-  target_link_libraries(
-    peak_pulse_tests
-    PRIVATE peak_pulse GTest::gtest_main Threads::Threads
-  )
-  peak_pulse_configure_project_target(peak_pulse_tests)
+  target_link_libraries(peak_pulse_tests PRIVATE GTest::gtest_main)
   if(PEAK_PULSE_MUTATE_WEAKEN_ORDER)
     target_compile_definitions(
       peak_pulse_tests
@@ -92,15 +94,25 @@ if(PEAK_PULSE_BUILD_TESTS)
     DISCOVERY_TIMEOUT 30
     PROPERTIES TIMEOUT 180
   )
+
+  # Progress-contract tests pause threads with semaphores to show where each
+  # queue can and cannot make progress. They do not need GoogleTest.
+  peak_pulse_add_program(peak_pulse_progress_contract tests/progress_contract/progress.cpp)
+  add_test(NAME peak_pulse_progress_contract COMMAND peak_pulse_progress_contract)
+  set_tests_properties(peak_pulse_progress_contract PROPERTIES TIMEOUT 20)
+
+  peak_pulse_add_program(peak_pulse_spsc_contract tests/progress_contract/spsc.cpp)
+  add_test(NAME peak_pulse_spsc_contract COMMAND peak_pulse_spsc_contract)
+  set_tests_properties(peak_pulse_spsc_contract PROPERTIES TIMEOUT 60)
 endif()
 
-add_executable(peak_pulse_perf benchmarks/mainperformance.cpp)
-set_target_properties(
-  peak_pulse_perf
-  PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
-)
-target_link_libraries(peak_pulse_perf PRIVATE peak_pulse Threads::Threads)
-peak_pulse_configure_project_target(peak_pulse_perf)
+peak_pulse_add_program(peak_pulse_perf benchmarks/mainperformance.cpp)
+if(MSVC)
+  # The harness reads PEAK_PULSE_* settings with the portable std::getenv.
+  target_compile_definitions(peak_pulse_perf PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+peak_pulse_add_program(peak_pulse_matched_load benchmarks/matched_load/main.cpp)
+peak_pulse_add_program(peak_pulse_spsc_pair benchmarks/matched_load/spsc_pair.cpp)
 execute_process(
   COMMAND git rev-parse --short HEAD
   WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
@@ -111,7 +123,6 @@ execute_process(
 if(NOT PEAK_PULSE_GIT_COMMIT)
   set(PEAK_PULSE_GIT_COMMIT "unavailable")
 endif()
-string(TOUPPER "${CMAKE_BUILD_TYPE}" PEAK_PULSE_BUILD_TYPE_UPPER)
 target_compile_definitions(
   peak_pulse_perf
   PRIVATE
@@ -139,16 +150,8 @@ if(PEAK_PULSE_BUILD_BENCHMARKS)
   include(cmake/Dependencies.cmake)
   peak_pulse_fetch_benchmark()
 
-  add_executable(peak_pulse_bench benchmarks/ring_buffer_bench.cpp)
-  set_target_properties(
-    peak_pulse_bench
-    PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
-  )
-  target_link_libraries(
-    peak_pulse_bench
-    PRIVATE peak_pulse benchmark::benchmark benchmark::benchmark_main Threads::Threads
-  )
-  peak_pulse_configure_project_target(peak_pulse_bench)
+  peak_pulse_add_program(peak_pulse_bench benchmarks/ring_buffer_bench.cpp)
+  target_link_libraries(peak_pulse_bench PRIVATE benchmark::benchmark benchmark::benchmark_main)
 endif()
 
 install(
@@ -159,8 +162,25 @@ install(
   DIRECTORY include/
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
+set(PEAK_PULSE_CMAKE_DIR ${CMAKE_INSTALL_LIBDIR}/cmake/PeakPulseOrogenyCore)
 install(
   EXPORT PeakPulseOrogenyCoreTargets
   NAMESPACE peak_pulse::
-  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/PeakPulseOrogenyCore
+  DESTINATION ${PEAK_PULSE_CMAKE_DIR}
+)
+configure_package_config_file(
+  cmake/PeakPulseOrogenyCoreConfig.cmake.in
+  ${CMAKE_CURRENT_BINARY_DIR}/PeakPulseOrogenyCoreConfig.cmake
+  INSTALL_DESTINATION ${PEAK_PULSE_CMAKE_DIR}
+)
+write_basic_package_version_file(
+  ${CMAKE_CURRENT_BINARY_DIR}/PeakPulseOrogenyCoreConfigVersion.cmake
+  COMPATIBILITY ExactVersion
+  ARCH_INDEPENDENT
+)
+install(
+  FILES
+    ${CMAKE_CURRENT_BINARY_DIR}/PeakPulseOrogenyCoreConfig.cmake
+    ${CMAKE_CURRENT_BINARY_DIR}/PeakPulseOrogenyCoreConfigVersion.cmake
+  DESTINATION ${PEAK_PULSE_CMAKE_DIR}
 )
