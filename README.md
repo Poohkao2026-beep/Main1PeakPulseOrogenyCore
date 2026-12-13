@@ -54,6 +54,47 @@ is preallocated; the queue itself does not allocate on push or pop.
 slot and before publishing it can delay consumers. The project does not claim
 real-time deadlines.
 
+## Measured results
+
+One full run on 13 December 2026: commit `e4f2b55`, GCC 13.3 `-O3`, Linux,
+4-vCPU Intel Xeon @ 2.30 GHz cloud VM, workers pinned, 30 repetitions of 2
+seconds each with a 1-second warmup. Every repetition validated delivery
+(counts, XOR checksum, and per-ID uniqueness for fixed-count runs). Raw
+files, commands and caveats are in
+[`benchmarks/results/linux-x86_64-2026-12-13`](benchmarks/results/linux-x86_64-2026-12-13/README.md).
+
+**Throughput, median of 30 runs (million items/s, 95% bootstrap CI)**
+
+| Topology | PeakPulse MPMC ring | `std::mutex` + `std::deque` | Ratio |
+| --- | ---: | ---: | ---: |
+| 1 producer, 1 consumer | **4.66** (4.52–4.86) | 3.27 (3.14–3.34) | 1.43× |
+| 2 producers, 1 consumer | 4.32 (4.19–4.85) | **5.50** (4.98–5.72) | 0.78× |
+| 2 producers, 2 consumers | 2.43 (2.33–2.52) | 2.41 (2.37–2.57) | 1.01× |
+
+**Tail latency at 50% of measured throughput (open loop, p99, microseconds)**
+
+| Topology | PeakPulse MPMC ring | `std::mutex` + `std::deque` |
+| --- | ---: | ---: |
+| 1 producer, 1 consumer | **30.8** | 66.6 |
+| 2 producers, 1 consumer | **17.9** | 236.5 |
+| 2 producers, 2 consumers | **41.7** | 82.4 |
+
+**SPSC vs MPMC, one sender and one receiver (7 pairs of 10 million items)**
+
+| Queue | Median million items/s | Range |
+| --- | ---: | ---: |
+| `SpscRingBuffer` | **103.9** | 78.3–132.5 |
+| MPMC ring | 11.2 | 8.0–13.1 |
+
+What this shows on this machine: the dedicated SPSC queue moves about 9×
+more items than the general MPMC ring for one producer and one consumer.
+Against a mutex, the MPMC ring wins on one-to-one throughput and keeps p99
+latency 2–13× lower at moderate load, but it does not win raw throughput with
+two producers feeding one consumer, where the mutex baseline does better.
+The same commit passed the full test suite under ThreadSanitizer. The run is
+on a shared VM with wide spread, so treat it as one reproducible data point,
+not a guarantee.
+
 ## Performance harness
 
 `peak_pulse_perf` compares the ring buffer with a `std::mutex` and `std::deque`
