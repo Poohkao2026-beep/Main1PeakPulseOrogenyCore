@@ -26,3 +26,8 @@ extern "C" bool pp_mpmc_pop(Mpmc& queue, std::uint64_t& value) noexcept {
   if (item) value = *item;
   return item.has_value();
 }
+
+extern "C" void pp_spin_pause() noexcept {
+  peak_pulse::SpinBackoff spin;
+  spin.pause();
+}
