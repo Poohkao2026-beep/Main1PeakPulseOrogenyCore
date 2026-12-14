@@ -213,7 +213,8 @@ def doctor(cxx: str | None) -> dict:
     if rnd.exists():
         try:
             bits = int(rnd.read_text().strip())
-        except ValueError:
+        except (OSError, ValueError):
+            # Root-only on some kernels (GitHub's runners among them).
             bits = None
         if bits is not None and bits > 28:
             problems.append(

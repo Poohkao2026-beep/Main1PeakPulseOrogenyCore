@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import verify
@@ -46,6 +47,13 @@ class JudgeTests(unittest.TestCase):
     def test_unknown_expectation_raises(self):
         with self.assertRaises(ValueError):
             verify.judge("maybe", True, True, 0, "")
+
+
+class DoctorTests(unittest.TestCase):
+    def test_unreadable_proc_file_is_not_a_crash(self):
+        with mock.patch.object(verify.Path, "read_text", side_effect=PermissionError("root only")):
+            result = verify.doctor(None)
+        self.assertIn("tools", result)
 
 
 class CliTests(unittest.TestCase):
