@@ -115,9 +115,11 @@ def parse_side(text: str) -> tuple[str, list[str]]:
     return label, shlex.split(command)
 
 
+def fmt_rate(value: float) -> str:
+    return f"{value / 1e6:.1f} M/s"
+
+
 def fmt_ns(value: float) -> str:
-    if value >= 1e7:  # items per second
-        return f"{value / 1e6:.1f} M/s"
     if value >= 1e6:
         return f"{value / 1e6:.2f} ms"
     if value >= 1e3:
@@ -128,11 +130,12 @@ def fmt_ns(value: float) -> str:
 def markdown(label_a: str, label_b: str, table: dict, series: str) -> str:
     lines = [f"| {series} | {label_a} median | {label_b} median | B − A, 95% CI | p | Verdict |",
              "| --- | ---: | ---: | ---: | ---: | --- |"]
+    fmt = fmt_rate if series == "throughput" else fmt_ns
     for key, row in table.items():
         low, high = row["diff_ci95"]
-        sign = lambda v: ("+" if v > 0 else "−" if v < 0 else "") + fmt_ns(abs(v))
-        lines.append(f"| {key.removesuffix('_ns').replace('_', '.')} | {fmt_ns(row['median_a'])} | "
-                     f"{fmt_ns(row['median_b'])} | {sign(low)} to {sign(high)} | "
+        sign = lambda v: ("+" if v > 0 else "−" if v < 0 else "") + fmt(abs(v))
+        lines.append(f"| {key.removesuffix('_ns').replace('_', '.')} | {fmt(row['median_a'])} | "
+                     f"{fmt(row['median_b'])} | {sign(low)} to {sign(high)} | "
                      f"{row['p_value']:.3f} | {row['verdict']} |")
     return "\n".join(lines) + "\n"
 
@@ -172,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{label:>10} run {i + 1:2}/{args.runs}: no result", flush=True)
             elif args.throughput:
                 print(f"{label:>10} run {i + 1:2}/{args.runs}: "
-                      f"{fmt_ns(run['results']['items_per_second'])}", flush=True)
+                      f"{fmt_rate(run['results']['items_per_second'])}", flush=True)
             else:
                 print(f"{label:>10} run {i + 1:2}/{args.runs}: "
                       f"{args.series} p50 {fmt_ns(run['results'][args.series]['p50_ns'])}, "

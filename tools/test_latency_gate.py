@@ -29,6 +29,10 @@ class MannWhitneyTests(unittest.TestCase):
 
 
 class ThroughputTests(unittest.TestCase):
+    def test_a_latency_of_ten_milliseconds_is_not_a_rate(self):
+        self.assertEqual(gate.fmt_ns(10.8e6), "10.80 ms")
+        self.assertEqual(gate.fmt_rate(66.5e6), "66.5 M/s")
+
     def test_higher_throughput_is_an_improvement(self):
         a = [40e6 + i * 1e5 for i in range(10)]
         b = [60e6 + i * 1e5 for i in range(10)]
