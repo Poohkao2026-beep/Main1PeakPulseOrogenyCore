@@ -4,7 +4,7 @@ One command answers "does PeakPulse still work, and would the tests notice if it
 
 ```sh
 python3 tools/verify.py doctor          # can this machine run the checks?
-python3 tools/verify.py run --all       # release, asan-ubsan, tsan, mutation
+python3 tools/verify.py run --all       # all six checks below
 python3 tools/verify.py run tsan --json # one check, machine-readable
 ```
 
@@ -16,8 +16,10 @@ It needs Python 3.9+, CMake 3.25+, a C++20 compiler and nothing else. CI runs th
 | --- | --- | --- |
 | `release` | Release build with warnings as errors; every unit and stress test; capacity one fails to compile; the perf harness emits valid JSON | Absence of races or memory errors; any timing claim |
 | `asan-ubsan` | No out-of-bounds access, use-after-free, leak or undefined behaviour on any path the tests reach | Paths the tests never run |
-| `tsan` | No data race in the interleavings the 4×4 MPMC and SPSC stress tests produce | Every interleaving. TSan observes executions; it is not a model checker |
-| `mutation` | The tests catch a real ordering bug (below) | That every other memory order is load-bearing |
+| `tsan` | No data race in the interleavings the MPMC unit and 4×4 stress tests produce | Every interleaving. TSan observes executions; it is not a model checker |
+| `mutation` | The tests catch a real ordering bug in the MPMC queue (below) | That every other memory order is load-bearing |
+| `spsc-tsan` | No data race in the SPSC contract tests (wrap-around, paused peers, 2.05 million threaded hand-offs) or the MPMC progress contract | Every interleaving |
+| `spsc-mutation` | The SPSC tests catch the producer publishing its write index without `release` | That the consumer's `release` of its read index is load-bearing under these tests |
 
 `python3 tools/verify.py list` prints the same table from the code, so it cannot drift from what runs.
 
@@ -31,7 +33,9 @@ On x86-64 that mutant passes an ordinary Release build, because the hardware is 
 2. ctest failed with `ThreadSanitizer: data race` in the log, and
 3. `RingBufferTests.PublishesSlotDataWithReleaseOrdering`, the test written for this property, is among the failures.
 
-If a refactor weakens that test, the check fails with "Mutant survived" and the pull request goes red.
+If a refactor weakens that test, the check fails with "Mutant survived" and the pull request goes red. ctest prints every test's name whether it passed or not, so condition 3 looks for the name on a line that marks it failed, not anywhere in the log.
+
+`spsc-mutation` applies the same three conditions to the SPSC queue, which lives in its own CMake project under `tests/progress_contract`. It weakens the producer's publication of `write_` (`PEAK_PULSE_SPSC_MUTATE_WEAKEN_ORDER`), and `peak_pulse_spsc_contract` must be among the failures. Until this check existed, the main suite never exercised `SpscRingBuffer`, so nothing proved its TSan run could see a race.
 
 ## The report
 
@@ -63,6 +67,6 @@ The log hash ties the verdict to the exact output it was read from. CI uploads t
 - **macOS**: Apple's ThreadSanitizer runtime ignores accesses made inside its interceptors by default, and Clang routes payload copies through `__tsan_memcpy`, one of them. The planted race then goes unreported, so `verify.py` adds `ignore_interceptors_accesses=0` to `TSAN_OPTIONS` on macOS.
 - **MSVC**: `tsan` and `mutation` need a Clang or GCC toolchain. Windows coverage is the separate MSVC workflow.
 
-The [macOS arm64 workflow](../.github/workflows/macos-arm64.yml) runs `release`, `tsan` and `mutation` with Apple clang on Apple Silicon, which is weakly ordered, unlike x86-64. It also runs the SPSC contract test in Release and under TSan, and the SPSC vs MPMC benchmark, uploading the raw CSV. `asan-ubsan` is left out there because LeakSanitizer does not run on macOS arm64.
+The [macOS arm64 workflow](../.github/workflows/macos-arm64.yml) runs `release`, `tsan`, `mutation`, `spsc-tsan` and `spsc-mutation` with Apple clang on Apple Silicon, which is weakly ordered, unlike x86-64. It also runs the SPSC contract test in Release and the SPSC vs MPMC benchmark for three SPSC layouts, uploading the raw CSV. `asan-ubsan` is left out there because LeakSanitizer does not run on macOS arm64.
 
 The packaging and progress-contract checks live in [product verification](product-verification.md) and run in their own workflow.

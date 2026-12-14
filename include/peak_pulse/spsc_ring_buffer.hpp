@@ -55,7 +55,7 @@ class SpscRingBuffer {
     const auto next = advance(write);
     if (next == read_.load(std::memory_order_acquire)) return false;
     slots_[write].emplace(value);
-    write_.store(next, std::memory_order_release);
+    write_.store(next, publish_order);
     return true;
   }
 
@@ -72,6 +72,14 @@ class SpscRingBuffer {
   static constexpr std::size_t advance(std::size_t pos) noexcept {
     return ++pos == slot_count ? 0 : pos;
   }
+
+#if defined(PEAK_PULSE_SPSC_MUTATE_WEAKEN_ORDER)
+  // Mutant for the SPSC ThreadSanitizer check: publishes the write index
+  // without release, so the consumer may read a slot before its payload.
+  static constexpr auto publish_order = std::memory_order_relaxed;
+#else
+  static constexpr auto publish_order = std::memory_order_release;
+#endif
 
   // Written only by the producer.
   alignas(cache_line_size) std::atomic<std::size_t> write_{0};

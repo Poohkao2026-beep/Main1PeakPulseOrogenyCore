@@ -26,7 +26,7 @@ jobs:
       matrix:
         # asan-ubsan is left out: LeakSanitizer does not run on macOS arm64,
         # and verify.py turns leak detection on.
-        check: [release, tsan, mutation]
+        check: [release, tsan, mutation, spsc-tsan, spsc-mutation]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -40,9 +40,9 @@ jobs:
       - name: Verify
         run: python3 tools/verify.py run ${{ matrix.check }} --cxx clang++ --jobs 3
       - name: Show which tests caught the mutant
-        if: always() && matrix.check == 'mutation'
+        if: always() && endsWith(matrix.check, 'mutation')
         run: |
-          grep -E 'Test +#.*Failed|SUMMARY: ThreadSanitizer' build/verify/mutation.log || true
+          grep -E 'Test +#.*Failed|SUMMARY: ThreadSanitizer' "build/verify/${{ matrix.check }}.log" || true
       - name: Show the end of each log on failure
         # Artifacts need a download; the job log is one click from the PR.
         if: failure()
@@ -63,7 +63,7 @@ jobs:
           if-no-files-found: warn
 
   spsc:
-    name: SPSC contract and benchmark (Apple clang, arm64)
+    name: SPSC benchmark (Apple clang, arm64)
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -88,25 +88,26 @@ jobs:
           clang++ -std=c++20 -O2 -Iinclude -Wall -Wextra -Wpedantic -Werror \
             tests/progress_contract/spsc.cpp -o out/spsc_contract
           ./out/spsc_contract
-      - name: SPSC contract, ThreadSanitizer
-        env:
-          TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
+      - name: SPSC vs MPMC benchmark, three SPSC layouts
+        # pad128: this header as shipped. pad64: x86-style 64-byte padding.
+        # cached: the cached-peer-index experiment in benchmarks/experiments,
+        # which ran slower on x86-64 and is not shipped. All three run on the
+        # same runner, interleaved, so the comparison does not depend on which
+        # VM the job landed on.
         run: |
-          clang++ -std=c++20 -O1 -g -fsanitize=thread -Iinclude \
-            tests/progress_contract/spsc.cpp -o out/spsc_contract_tsan
-          ./out/spsc_contract_tsan
-      - name: SPSC vs MPMC benchmark, 128- and 64-byte index padding
-        # Both layouts run on the same runner, interleaved, so the comparison
-        # does not depend on which VM the job landed on.
-        run: |
-          for line in 128 64; do
-            clang++ -std=c++20 -O3 -DNDEBUG -Iinclude -Wall -Wextra -Wpedantic -Werror \
-              -DPEAK_PULSE_SPSC_CACHE_LINE_SIZE=$line \
-              benchmarks/matched_load/spsc_pair.cpp -o out/spsc_pair_$line
-          done
+          mkdir -p out/cached
+          cp -R include out/cached/
+          patch -p1 -d out/cached < benchmarks/experiments/spsc-cached-indices.patch
+          build() {
+            clang++ -std=c++20 -O3 -DNDEBUG -Wall -Wextra -Wpedantic -Werror "$@" \
+              benchmarks/matched_load/spsc_pair.cpp -o "out/spsc_pair_$variant"
+          }
+          variant=pad128 build -Iinclude
+          variant=pad64 build -Iinclude -DPEAK_PULSE_SPSC_CACHE_LINE_SIZE=64
+          variant=cached build -Iout/cached/include
           for round in 1 2; do
-            for line in 128 64; do
-              ./out/spsc_pair_$line | sed "s/^/$line,$round,/" | tee -a out/spsc-pair-raw.txt
+            for variant in pad128 pad64 cached; do
+              ./out/spsc_pair_$variant | sed "s/^/$variant,$round,/" | tee -a out/spsc-pair-raw.txt
             done
           done
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
@@ -118,20 +119,20 @@ jobs:
                   rows.append(parts)
           with open("out/spsc-pair.csv", "w", newline="") as f:
               w = csv.writer(f)
-              w.writerow(["index_padding", "round", "sample", "queue", "capacity",
+              w.writerow(["variant", "round", "sample", "queue", "capacity",
                           "items", "seconds", "items_per_second", "ordered"])
               w.writerows(rows)
           print("### SPSC vs MPMC on Apple Silicon (million items/s)\n")
-          print("| Queue | Index padding | Samples | Median | Range | Ordered |")
-          print("| --- | ---: | ---: | ---: | ---: | --- |")
+          print("| Queue | SPSC variant | Samples | Median | Range | Ordered |")
+          print("| --- | --- | ---: | ---: | ---: | --- |")
           for q in ("spsc", "mpmc"):
-              for pad in ("128", "64"):
-                  sel = [r for r in rows if r[3] == q and r[0] == pad]
+              for variant in ("pad128", "pad64", "cached"):
+                  sel = [r for r in rows if r[3] == q and r[0] == variant]
                   v = sorted(float(r[7]) / 1e6 for r in sel)
                   ok = all(r[8] == "yes" for r in sel)
-                  print(f"| {q} | {pad} | {len(v)} | {statistics.median(v):.1f} | "
+                  print(f"| {q} | {variant} | {len(v)} | {statistics.median(v):.1f} | "
                         f"{v[0]:.1f}-{v[-1]:.1f} | {'yes' if ok else 'NO'} |")
-          print("\nThe MPMC ring does not use the SPSC padding; its rows show run-to-run noise.")
+          print("\nThe MPMC ring is the same in every variant; its rows show run-to-run noise.")
           print("Raw CSV and machine details are in the spsc-pair-macos-arm64 artifact.")
           PY
       - name: Upload raw results

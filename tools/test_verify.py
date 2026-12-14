@@ -44,6 +44,30 @@ class JudgeTests(unittest.TestCase):
     def test_real_kill_passes(self):
         self.assertEqual(verify.judge("killed", True, True, 8, RACE_LOG)[0], "passed")
 
+    def test_sentinel_listed_as_passed_is_not_a_kill(self):
+        # ctest names every test; a passing sentinel must not count.
+        log = ("WARNING: ThreadSanitizer: data race\n"
+               f"1/9 Test #2: {verify.MUTATION_SENTINEL_TEST} ...   Passed    0.01 sec\n"
+               "  10 - Stress (Failed)\n")
+        status, reason = verify.judge("killed", True, True, 8, log)
+        self.assertEqual(status, "failed")
+        self.assertIn("did not fail", reason)
+
+    def test_each_check_names_its_own_sentinel(self):
+        log = ("WARNING: ThreadSanitizer: data race\n"
+               f"  2 - {verify.SPSC_SENTINEL_TEST} (Failed)\n")
+        self.assertEqual(verify.judge("killed", True, True, 8, log)[0], "failed")
+        self.assertEqual(verify.judge("killed", True, True, 8, log,
+                                      sentinel=verify.SPSC_SENTINEL_TEST)[0], "passed")
+
+    def test_spsc_checks_build_the_contract_project(self):
+        by_name = {c.name: c for c in verify.CHECKS}
+        for name in ("spsc-tsan", "spsc-mutation"):
+            argv = verify.plan(by_name[name], Path("/tmp/out"), None, 2)[0]
+            self.assertEqual(argv[argv.index("-S") + 1],
+                             str(verify.ROOT / "tests" / "progress_contract"))
+        self.assertEqual(by_name["spsc-mutation"].sentinel, verify.SPSC_SENTINEL_TEST)
+
     def test_unknown_expectation_raises(self):
         with self.assertRaises(ValueError):
             verify.judge("maybe", True, True, 0, "")

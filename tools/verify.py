@@ -56,6 +56,8 @@ def sanitizer_env(system: str | None = None) -> dict[str, str]:
 # The test that pins the release ordering. If the mutant survives it, the
 # suite no longer guards the property the queue depends on.
 MUTATION_SENTINEL_TEST = "RingBufferTests.PublishesSlotDataWithReleaseOrdering"
+# The same role for the SPSC queue, whose tests live in their own CMake project.
+SPSC_SENTINEL_TEST = "peak_pulse_spsc_contract"
 TSAN_RACE_MARKER = "ThreadSanitizer: data race"
 
 
@@ -68,6 +70,8 @@ class Check:
     configure: tuple[str, ...]
     ctest: bool = True
     extra_steps: tuple[tuple[str, ...], ...] = ()
+    source: str = "."  # CMake source directory, relative to the repository root
+    sentinel: str = MUTATION_SENTINEL_TEST  # must fail for a mutant to count as killed
 
 
 def _configure(*cache: str) -> tuple[str, ...]:
@@ -98,7 +102,7 @@ CHECKS: tuple[Check, ...] = (
     ),
     Check(
         name="tsan",
-        proves="No data race in the interleavings the 4x4 MPMC and SPSC "
+        proves="No data race in the interleavings the MPMC unit and 4x4 "
         "stress tests produce under ThreadSanitizer.",
         does_not_prove="Every possible interleaving; TSan is dynamic, not a model checker.",
         expect="pass",
@@ -122,6 +126,37 @@ CHECKS: tuple[Check, ...] = (
             "PEAK_PULSE_BUILD_BENCHMARKS=OFF",
         ),
     ),
+    Check(
+        name="spsc-tsan",
+        proves="No data race in the SPSC contract tests (wrap-around, paused "
+        "peers, 2.05 million threaded hand-offs) or the MPMC progress contract "
+        "under ThreadSanitizer.",
+        does_not_prove="Every possible interleaving; TSan is dynamic, not a model checker.",
+        expect="pass",
+        source="tests/progress_contract",
+        configure=_configure(
+            "CMAKE_BUILD_TYPE=Debug",
+            "CMAKE_CXX_FLAGS=-fsanitize=thread -O1 -fno-omit-frame-pointer",
+            "CMAKE_EXE_LINKER_FLAGS=-fsanitize=thread",
+        ),
+    ),
+    Check(
+        name="spsc-mutation",
+        proves="The SPSC tests notice when the producer publishes its write "
+        "index without release: they must fail with a ThreadSanitizer data "
+        f"race, and {SPSC_SENTINEL_TEST} must be among the failures.",
+        does_not_prove="That the consumer's release of its read index is "
+        "load-bearing under these tests.",
+        expect="killed",
+        source="tests/progress_contract",
+        sentinel=SPSC_SENTINEL_TEST,
+        configure=_configure(
+            "CMAKE_BUILD_TYPE=Debug",
+            "CMAKE_CXX_FLAGS=-fsanitize=thread -O1 -fno-omit-frame-pointer "
+            "-DPEAK_PULSE_SPSC_MUTATE_WEAKEN_ORDER",
+            "CMAKE_EXE_LINKER_FLAGS=-fsanitize=thread",
+        ),
+    ),
 )
 CHECK_NAMES = tuple(c.name for c in CHECKS)
 
@@ -130,8 +165,17 @@ CHECK_NAMES = tuple(c.name for c in CHECKS)
 # Judging outcomes. Kept pure so tools/test_verify.py can test it directly.
 
 
+def sentinel_failed(log_text: str, sentinel: str) -> bool:
+    """True when ctest reported the sentinel test as failed.
+
+    ctest prints every test's name, passing or not, so the name alone in the
+    log is not evidence. It has to appear on a line that marks it failed.
+    """
+    return any(sentinel in line and "Failed" in line for line in log_text.splitlines())
+
+
 def judge(expect: str, configure_ok: bool, build_ok: bool, test_exit: int | None,
-          log_text: str) -> tuple[str, str]:
+          log_text: str, sentinel: str = MUTATION_SENTINEL_TEST) -> tuple[str, str]:
     """Return (status, reason) where status is 'passed' or 'failed'.
 
     A mutant only counts as killed when it compiled and the tests then failed
@@ -152,8 +196,8 @@ def judge(expect: str, configure_ok: bool, build_ok: bool, test_exit: int | None
         if TSAN_RACE_MARKER not in log_text:
             return "failed", ("Tests failed, but not with a ThreadSanitizer data race. "
                               "The failure is unrelated to the mutation; read the log.")
-        if MUTATION_SENTINEL_TEST not in log_text:
-            return "failed", (f"{MUTATION_SENTINEL_TEST} did not fail. The kill came "
+        if not sentinel_failed(log_text, sentinel):
+            return "failed", (f"{sentinel} did not fail. The kill came "
                               "from elsewhere; the dedicated ordering test is weak.")
         return "passed", "Mutant killed by a ThreadSanitizer data race."
     raise ValueError(f"unknown expectation {expect!r}")
@@ -245,7 +289,8 @@ def doctor(cxx: str | None) -> dict:
 
 def plan(check: Check, out: Path, cxx: str | None, jobs: int) -> list[list[str]]:
     build_dir = out / check.name
-    configure = ["cmake", "-S", str(ROOT), "-B", str(build_dir), *check.configure]
+    configure = ["cmake", "-S", str(ROOT / check.source), "-B", str(build_dir),
+                 *check.configure]
     if shutil.which("ninja"):
         configure += ["-G", "Ninja"]
     if cxx:
@@ -277,7 +322,8 @@ def run_check(check: Check, out: Path, cxx: str | None, jobs: int) -> dict:
     configure_ok = len(results) >= 1 and results[0] == 0
     build_ok = len(results) >= 2 and results[1] == 0
     test_exit = results[2] if len(results) >= 3 else None
-    status, reason = judge(check.expect, configure_ok, build_ok, test_exit, text)
+    status, reason = judge(check.expect, configure_ok, build_ok, test_exit, text,
+                           sentinel=check.sentinel)
     return {
         "name": check.name,
         "expect": check.expect,
