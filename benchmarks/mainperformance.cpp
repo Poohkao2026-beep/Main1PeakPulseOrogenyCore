@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <barrier>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -53,6 +52,35 @@
 namespace {
 
 using Clock = std::chrono::steady_clock;
+
+// Releases every worker at once, like std::barrier, but with header-only
+// atomics. libc++ on macOS implements std::barrier in its shared library,
+// which ThreadSanitizer cannot see into, so the barrier's happens-before
+// edge was invisible and reads of `epoch` were reported as races.
+class StartGate {
+ public:
+  explicit StartGate(std::size_t workers) noexcept : workers_(workers) {}
+
+  // Worker side: announce arrival, then wait for the gate to open.
+  void arrive_and_wait() noexcept {
+    arrived_.fetch_add(1, std::memory_order_release);
+    while (!open_.load(std::memory_order_acquire)) std::this_thread::yield();
+  }
+
+  // Coordinator side: wait for every worker, then open the gate. Writes
+  // made before open() happen before every worker's return.
+  void open() noexcept {
+    while (arrived_.load(std::memory_order_acquire) != workers_) {
+      std::this_thread::yield();
+    }
+    open_.store(true, std::memory_order_release);
+  }
+
+ private:
+  const std::size_t workers_;
+  std::atomic<std::size_t> arrived_{0};
+  std::atomic<bool> open_{false};
+};
 using Nanoseconds = std::chrono::nanoseconds;
 
 struct Options final {
@@ -484,8 +512,7 @@ template <typename Queue>
   std::atomic<std::uint64_t> delivered{0};
   std::atomic<bool> invalid{false};
   std::atomic<std::uint64_t> sequence{0};
-  std::barrier start_gate(
-      static_cast<std::ptrdiff_t>(config.producers + config.consumers + 1));
+  StartGate start_gate(config.producers + config.consumers);
   auto epoch = Clock::time_point{};
   std::vector<std::thread> threads;
   threads.reserve(config.producers + config.consumers);
@@ -580,7 +607,7 @@ template <typename Queue>
 
   epoch = Clock::now();
   const auto begin = epoch;
-  start_gate.arrive_and_wait();
+  start_gate.open();
   for (std::thread& thread : threads) {
     thread.join();
   }
