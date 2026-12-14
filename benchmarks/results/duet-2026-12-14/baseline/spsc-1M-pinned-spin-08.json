@@ -1,0 +1,16 @@
+{
+  "tool": "peak_pulse_latency",
+  "label": "",
+  "config": {"queue": "spsc", "rate": 1e+06, "seconds": 4, "warmup_seconds": 1, "wait": "spin", "timer": "tsc", "cpus": [2, 3], "spsc_cache_line": 64},
+  "environment": {"kernel": "6.18.44-fc-v1607", "clocksource": "tsc", "thp": "always [madvise] never", "isolated_cpus": "", "governor_cpu0": "", "online_cpus": "0-3", "numa_nodes": "0", "producer_cpu_siblings": "2", "hardware_threads": 4, "mlock": "locked", "producer_pinned": true, "consumer_pinned": true},
+  "timer": {"ns_per_tick": 0.476191, "tsc_read_ns": 17.48, "steady_clock_read_ns": 28.229},
+  "results": {
+    "response": {"count": 3999999, "p50_ns": 373, "p90_ns": 503, "p99_ns": 203775, "p99_9_ns": 2023423, "p99_99_ns": 2752511, "max_ns": 3089418},
+    "service": {"count": 3999999, "p50_ns": 357, "p90_ns": 479, "p99_ns": 50687, "p99_9_ns": 897023, "p99_99_ns": 2228223, "max_ns": 2717304},
+    "items_per_second": 999871,
+    "produced": 5000000, "consumed": 5000000, "push_retries": 264381, "max_producer_lag_ns": 8419904, "order_ok": true, "hot_path_allocations": 0,
+    "producer_thread": {"voluntary_switches": 0, "involuntary_switches": 4, "minor_faults": 0, "major_faults": 0},
+    "consumer_thread": {"voluntary_switches": 0, "involuntary_switches": 8, "minor_faults": 0, "major_faults": 0}
+  },
+  "ok": true
+}

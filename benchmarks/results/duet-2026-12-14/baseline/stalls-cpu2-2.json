@@ -1,0 +1,14 @@
+{
+  "tool": "peak_pulse_latency",
+  "label": "",
+  "config": {"queue": "none", "rate": 1e+06, "seconds": 5, "warmup_seconds": 1, "wait": "spin", "timer": "tsc", "cpus": [0, 2], "spsc_cache_line": 64},
+  "environment": {"kernel": "6.18.44-fc-v1607", "clocksource": "tsc", "thp": "always [madvise] never", "isolated_cpus": "", "governor_cpu0": "", "online_cpus": "0-3", "numa_nodes": "0", "producer_cpu_siblings": "0", "hardware_threads": 4, "mlock": "off", "producer_pinned": false, "consumer_pinned": true},
+  "timer": {"ns_per_tick": 0.47619, "tsc_read_ns": 19.23, "steady_clock_read_ns": 38.842},
+  "results": {
+    "timer_gaps": {"count": 194194902, "p50_ns": 24, "p90_ns": 32, "p99_ns": 37, "p99_9_ns": 80, "p99_99_ns": 485, "max_ns": 2733500},
+    "stalls_over_1us": {"count": 16810, "p50_ns": 7455, "p90_ns": 31871, "p99_ns": 49407, "p99_9_ns": 147455, "p99_99_ns": 811007, "max_ns": 2733500},
+    "lost_ns": 230944378, "lost_fraction": 0.0461889,
+    "thread": {"voluntary_switches": 0, "involuntary_switches": 7, "minor_faults": 0, "major_faults": 0}
+  },
+  "ok": true
+}
