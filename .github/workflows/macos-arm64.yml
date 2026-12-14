@@ -72,6 +72,10 @@ jobs:
 
   spsc:
     name: SPSC benchmark (Apple clang, arm64)
+    # Starts after the checks, so it never waits in the macOS queue beside
+    # them; queued macOS jobs were cancelled after 15 minutes. It also means
+    # the benchmark only runs on code that passed the checks.
+    needs: check
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
