@@ -41,7 +41,8 @@ jobs:
         run: python3 tools/verify.py run ${{ matrix.check }} --cxx clang++ --jobs 3
       - name: Show which tests caught the mutant
         if: always() && matrix.check == 'mutation'
-        run: grep -E 'Test +#.*Failed|SUMMARY: ThreadSanitizer' build/verify/mutation.log || true
+        run: |
+          grep -E 'Test +#.*Failed|SUMMARY: ThreadSanitizer' build/verify/mutation.log || true
       - name: Show the end of each log on failure
         # Artifacts need a download; the job log is one click from the PR.
         if: failure()
