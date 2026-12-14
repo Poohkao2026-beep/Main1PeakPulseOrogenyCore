@@ -1,0 +1,50 @@
+5d4
+< mov    r8,QWORD PTR [rdi+0x40]
+9,10c8,9
+< cmp    r8,rdx
+< je     3b <pp_spsc_push+0x3b>
+---
+> cmp    QWORD PTR [rdi+0x8],rdx
+> je     40 <pp_spsc_push+0x40>
+13c12
+< lea    rax,[rdi+rax*1+0x48]
+---
+> lea    rax,[rdi+rax*1+0x50]
+15d13
+< mov    ecx,0x1
+16a15
+> mov    eax,0x1
+18d16
+< mov    eax,ecx
+20,21c18,25
+< xchg   ax,ax
+< 0000000000000040 <pp_spsc_pop>:
+---
+> nop    DWORD PTR [rax+0x0]
+> mov    rcx,QWORD PTR [rdi+0x40]
+> mov    QWORD PTR [rdi+0x8],rcx
+> cmp    rdx,rcx
+> jne    1d <pp_spsc_push+0x1d>
+> xor    eax,eax
+> ret
+> 0000000000000050 <pp_spsc_pop>:
+24,27c28,29
+< mov    rcx,QWORD PTR [rdi]
+< xor    edx,edx
+< cmp    rax,rcx
+< je     7d <pp_spsc_pop+0x3d>
+---
+> cmp    rax,QWORD PTR [rdi+0x48]
+> je     90 <pp_spsc_pop+0x40>
+31c33
+< mov    rdx,QWORD PTR [rdi+rdx*1+0x48]
+---
+> mov    rdx,QWORD PTR [rdi+rdx*1+0x50]
+39a42,48
+> nop    DWORD PTR [rax+0x0]
+> mov    rcx,QWORD PTR [rdi]
+> xor    edx,edx
+> mov    QWORD PTR [rdi+0x48],rcx
+> cmp    rax,rcx
+> jne    5e <pp_spsc_pop+0xe>
+> jmp    89 <pp_spsc_pop+0x39>

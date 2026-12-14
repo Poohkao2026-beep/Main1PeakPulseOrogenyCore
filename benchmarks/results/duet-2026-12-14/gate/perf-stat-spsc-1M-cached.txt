@@ -1,0 +1,28 @@
+
+ Performance counter stats for '/tmp/lat-native --queue spsc --rate 1000000 --seconds 4 --cpus 2,3 --mlock --wait spin --timer tsc --alloc-guard abort --json /tmp/lat-native.json':
+
+          10020.25 msec task-clock                       #    1.919 CPUs utilized             
+                34      context-switches                 #    3.393 /sec                      
+                 2      cpu-migrations                   #    0.200 /sec                      
+               169      page-faults                      #   16.866 /sec                      
+   <not supported>      cycles                                                                
+   <not supported>      instructions                                                          
+   <not supported>      branches                                                              
+   <not supported>      branch-misses                                                         
+   <not supported>      L1-dcache-loads                                                       
+   <not supported>      L1-dcache-load-misses                                                 
+   <not supported>      LLC-loads                                                             
+   <not supported>      LLC-load-misses                                                       
+   <not supported>      L1-icache-loads                                                       
+   <not supported>      L1-icache-load-misses                                                 
+   <not supported>      dTLB-loads                                                            
+   <not supported>      dTLB-load-misses                                                      
+   <not supported>      iTLB-loads                                                            
+   <not supported>      iTLB-load-misses                                                      
+
+       5.222024665 seconds time elapsed
+
+       9.877822000 seconds user
+       0.007999000 seconds sys
+
+

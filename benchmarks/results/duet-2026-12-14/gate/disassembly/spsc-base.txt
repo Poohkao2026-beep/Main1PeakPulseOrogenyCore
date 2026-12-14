@@ -1,0 +1,39 @@
+0000000000000000 <pp_spsc_push>:
+endbr64
+mov    rax,QWORD PTR [rdi]
+xor    ecx,ecx
+mov    r8,QWORD PTR [rdi+0x40]
+lea    rdx,[rax+0x1]
+cmp    rax,0x400
+cmove  rdx,rcx
+cmp    r8,rdx
+je     3b <pp_spsc_push+0x3b>
+mov    rcx,QWORD PTR [rsi]
+shl    rax,0x4
+lea    rax,[rdi+rax*1+0x48]
+mov    QWORD PTR [rax],rcx
+mov    ecx,0x1
+mov    BYTE PTR [rax+0x8],0x1
+mov    QWORD PTR [rdi],rdx
+mov    eax,ecx
+ret
+xchg   ax,ax
+0000000000000040 <pp_spsc_pop>:
+endbr64
+mov    rax,QWORD PTR [rdi+0x40]
+mov    rcx,QWORD PTR [rdi]
+xor    edx,edx
+cmp    rax,rcx
+je     7d <pp_spsc_pop+0x3d>
+mov    rdx,rax
+shl    rdx,0x4
+cmp    rax,0x400
+mov    rdx,QWORD PTR [rdi+rdx*1+0x48]
+mov    QWORD PTR [rsi],rdx
+lea    rdx,[rax+0x1]
+mov    eax,0x0
+cmove  rdx,rax
+mov    QWORD PTR [rdi+0x40],rdx
+mov    edx,0x1
+mov    eax,edx
+ret
