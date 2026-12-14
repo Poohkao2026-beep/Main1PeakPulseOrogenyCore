@@ -18,15 +18,20 @@ concurrency:
 
 jobs:
   check:
-    name: ${{ matrix.check }} (Apple clang, arm64)
+    name: ${{ matrix.name }} (Apple clang, arm64)
     runs-on: macos-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         # asan-ubsan is left out: LeakSanitizer does not run on macOS arm64,
-        # and verify.py turns leak detection on.
-        check: [release, tsan, mutation, spsc-tsan, spsc-mutation]
+        # and verify.py turns leak detection on. The SPSC checks share a job
+        # with their MPMC counterparts: GitHub runs only a few macOS jobs at a
+        # time per account, and jobs left waiting for a runner were cancelled.
+        include:
+          - { name: release, checks: release }
+          - { name: tsan, checks: tsan spsc-tsan }
+          - { name: mutation, checks: mutation spsc-mutation }
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -38,11 +43,14 @@ jobs:
       - name: Doctor
         run: python3 tools/verify.py doctor --cxx clang++
       - name: Verify
-        run: python3 tools/verify.py run ${{ matrix.check }} --cxx clang++ --jobs 3
+        run: python3 tools/verify.py run ${{ matrix.checks }} --keep-going --cxx clang++ --jobs 3
       - name: Show which tests caught the mutant
-        if: always() && endsWith(matrix.check, 'mutation')
+        if: always() && matrix.name == 'mutation'
         run: |
-          grep -E 'Test +#.*Failed|SUMMARY: ThreadSanitizer' "build/verify/${{ matrix.check }}.log" || true
+          for log in build/verify/*mutation.log; do
+            echo "== $log"
+            grep -E 'Test +#.*(Failed|aborted)|SUMMARY: ThreadSanitizer' "$log" || true
+          done
       - name: Show the end of each log on failure
         # Artifacts need a download; the job log is one click from the PR.
         if: failure()
@@ -56,7 +64,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: macos-arm64-verify-${{ matrix.check }}
+          name: macos-arm64-verify-${{ matrix.name }}
           path: |
             build/verify/report.json
             build/verify/*.log
