@@ -33,7 +33,7 @@ On x86-64 that mutant passes an ordinary Release build, because the hardware is 
 2. ctest failed with `ThreadSanitizer: data race` in the log, and
 3. `RingBufferTests.PublishesSlotDataWithReleaseOrdering`, the test written for this property, is among the failures.
 
-If a refactor weakens that test, the check fails with "Mutant survived" and the pull request goes red. ctest prints every test's name whether it passed or not, so condition 3 looks for the name on a line that marks it failed, not anywhere in the log.
+If a refactor weakens that test, the check fails with "Mutant survived" and the pull request goes red. ctest prints every test's name whether it passed or not, so condition 3 looks for the name in ctest's list of failed tests, not anywhere in the log. That list also catches Apple's TSan runtime, which aborts the test instead of exiting with an error.
 
 `spsc-mutation` applies the same three conditions to the SPSC queue, which lives in its own CMake project under `tests/progress_contract`. It weakens the producer's publication of `write_` (`PEAK_PULSE_SPSC_MUTATE_WEAKEN_ORDER`), and `peak_pulse_spsc_contract` must be among the failures. Until this check existed, the main suite never exercised `SpscRingBuffer`, so nothing proved its TSan run could see a race.
 

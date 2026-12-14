@@ -166,12 +166,25 @@ CHECK_NAMES = tuple(c.name for c in CHECKS)
 
 
 def sentinel_failed(log_text: str, sentinel: str) -> bool:
-    """True when ctest reported the sentinel test as failed.
+    """True when ctest listed the sentinel test among its failures.
 
     ctest prints every test's name, passing or not, so the name alone in the
-    log is not evidence. It has to appear on a line that marks it failed.
+    log is not evidence. It has to appear in the "The following tests FAILED:"
+    list, as "  N - name (reason)". The reason varies by platform: Linux TSan
+    exits non-zero ("Failed"), Apple's aborts ("Subprocess aborted").
     """
-    return any(sentinel in line and "Failed" in line for line in log_text.splitlines())
+    in_failures = False
+    for line in log_text.splitlines():
+        if "The following tests FAILED:" in line:
+            in_failures = True
+            continue
+        if in_failures:
+            name = line.strip().partition(" - ")[2].partition(" (")[0]
+            if name == sentinel:
+                return True
+            if not line.strip():
+                in_failures = False
+    return False
 
 
 def judge(expect: str, configure_ok: bool, build_ok: bool, test_exit: int | None,

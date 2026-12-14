@@ -11,7 +11,8 @@ import verify
 
 RACE_LOG = (
     "WARNING: ThreadSanitizer: data race (pid=1)\n"
-    f"  2 - {verify.MUTATION_SENTINEL_TEST} (Failed)\n"
+    "The following tests FAILED:\n"
+    f"\t  2 - {verify.MUTATION_SENTINEL_TEST} (Failed)\n"
 )
 
 
@@ -34,11 +35,13 @@ class JudgeTests(unittest.TestCase):
         self.assertIn("survived", reason)
 
     def test_kill_without_a_race_is_rejected(self):
-        log = f"{verify.MUTATION_SENTINEL_TEST} (Failed)\nSegmentation fault\n"
+        log = ("The following tests FAILED:\n"
+               f"\t  2 - {verify.MUTATION_SENTINEL_TEST} (SEGFAULT)\n")
         self.assertEqual(verify.judge("killed", True, True, 8, log)[0], "failed")
 
     def test_kill_must_include_the_sentinel_test(self):
-        log = "WARNING: ThreadSanitizer: data race\n  10 - Stress (Failed)\n"
+        log = ("WARNING: ThreadSanitizer: data race\nThe following tests FAILED:\n"
+               "\t 10 - Stress (Failed)\n")
         self.assertEqual(verify.judge("killed", True, True, 8, log)[0], "failed")
 
     def test_real_kill_passes(self):
@@ -48,15 +51,26 @@ class JudgeTests(unittest.TestCase):
         # ctest names every test; a passing sentinel must not count.
         log = ("WARNING: ThreadSanitizer: data race\n"
                f"1/9 Test #2: {verify.MUTATION_SENTINEL_TEST} ...   Passed    0.01 sec\n"
-               "  10 - Stress (Failed)\n")
+               "The following tests FAILED:\n"
+               "\t 10 - Stress (Failed)\n")
         status, reason = verify.judge("killed", True, True, 8, log)
         self.assertEqual(status, "failed")
         self.assertIn("did not fail", reason)
 
     def test_each_check_names_its_own_sentinel(self):
-        log = ("WARNING: ThreadSanitizer: data race\n"
-               f"  2 - {verify.SPSC_SENTINEL_TEST} (Failed)\n")
+        log = ("WARNING: ThreadSanitizer: data race\nThe following tests FAILED:\n"
+               f"\t  2 - {verify.SPSC_SENTINEL_TEST} (Failed)\n")
         self.assertEqual(verify.judge("killed", True, True, 8, log)[0], "failed")
+        self.assertEqual(verify.judge("killed", True, True, 8, log,
+                                      sentinel=verify.SPSC_SENTINEL_TEST)[0], "passed")
+
+    def test_aborted_sentinel_counts_as_failed(self):
+        # Apple's TSan runtime aborts the process instead of exiting non-zero.
+        log = ("WARNING: ThreadSanitizer: data race\n"
+               "2/2 Test #2: peak_pulse_spsc_contract ...Subprocess aborted***Exception:\n"
+               "The following tests FAILED:\n"
+               "\t  2 - peak_pulse_spsc_contract (Subprocess aborted)\n"
+               "Errors while running CTest\n")
         self.assertEqual(verify.judge("killed", True, True, 8, log,
                                       sentinel=verify.SPSC_SENTINEL_TEST)[0], "passed")
 
