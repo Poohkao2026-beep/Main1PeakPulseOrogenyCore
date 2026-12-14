@@ -1,0 +1,108 @@
+{
+  "a": {
+    "label": "main",
+    "command": [
+      "/tmp/lat-base/peak_pulse_latency",
+      "--queue",
+      "spsc",
+      "--rate",
+      "1000000",
+      "--cpus",
+      "2,3",
+      "--mlock",
+      "--wait",
+      "spin",
+      "--timer",
+      "tsc",
+      "--alloc-guard",
+      "abort"
+    ]
+  },
+  "b": {
+    "label": "cached",
+    "command": [
+      "/tmp/lat-cached/peak_pulse_latency",
+      "--queue",
+      "spsc",
+      "--rate",
+      "1000000",
+      "--cpus",
+      "2,3",
+      "--mlock",
+      "--wait",
+      "spin",
+      "--timer",
+      "tsc",
+      "--alloc-guard",
+      "abort"
+    ]
+  },
+  "runs_each": 15,
+  "seconds": 4.0,
+  "series": "response",
+  "alpha": 0.05,
+  "metric": "p99_9_ns",
+  "verdict": "no significant difference",
+  "table": {
+    "p50_ns": {
+      "median_a": 397.0,
+      "median_b": 381.0,
+      "diff_ci95": [
+        -38.0,
+        76.0
+      ],
+      "p_value": 0.9173562822204132,
+      "verdict": "no significant difference"
+    },
+    "p90_ns": {
+      "median_a": 587.0,
+      "median_b": 567.0,
+      "diff_ci95": [
+        -114.0,
+        92.0
+      ],
+      "p_value": 1.0,
+      "verdict": "no significant difference"
+    },
+    "p99_ns": {
+      "median_a": 173055.0,
+      "median_b": 243711.0,
+      "diff_ci95": [
+        -1316864.0,
+        263168.0
+      ],
+      "p_value": 0.6040458254801915,
+      "verdict": "no significant difference"
+    },
+    "p99_9_ns": {
+      "median_a": 4521983.0,
+      "median_b": 2056191.0,
+      "diff_ci95": [
+        -7389184.0,
+        540672.0
+      ],
+      "p_value": 0.299758370088715,
+      "verdict": "no significant difference"
+    },
+    "p99_99_ns": {
+      "median_a": 6750207.0,
+      "median_b": 2998271.0,
+      "diff_ci95": [
+        -9666560.0,
+        32768.0
+      ],
+      "p_value": 0.12999593794315176,
+      "verdict": "no significant difference"
+    },
+    "max_ns": {
+      "median_a": 7093624.0,
+      "median_b": 3289534.0,
+      "diff_ci95": [
+        -9611682.0,
+        34335.0
+      ],
+      "p_value": 0.1353821100456067,
+      "verdict": "no significant difference"
+    }
+  }
+}

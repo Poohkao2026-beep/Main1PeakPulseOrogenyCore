@@ -23,11 +23,13 @@ Each side owns one index and only reads the other's, so two edges suffice, one i
 | Line | Order | Pairs with | Why it is needed | Why nothing stronger is |
 | --- | --- | --- | --- | --- |
 | `try_push`: `write_.load` | relaxed | nothing | Only the producer writes `write_`, so it always reads its own last value | |
-| `try_push`: `read_.load` | acquire | consumer's `read_.store` | The consumer's last read of a slot must finish before the producer reuses it | One edge per hand-back; no third thread observes the order |
+| `try_push`: `read_.load`, only when the cached copy says full | acquire | consumer's `read_.store` | The consumer's last read of a slot must finish before the producer reuses it | One edge per hand-back; no third thread observes the order |
 | `try_push`: `write_.store` | release | consumer's `write_.load` | The item's bytes must be visible before the index that announces them | Same |
 | `try_pop`: `read_.load` | relaxed | nothing | Only the consumer writes `read_` | |
-| `try_pop`: `write_.load` | acquire | producer's `write_.store` | The other half of the publish edge | Same |
+| `try_pop`: `write_.load`, only when the cached copy says empty | acquire | producer's `write_.store` | The other half of the publish edge | Same |
 | `try_pop`: `read_.store` | release | producer's `read_.load` | The other half of the hand-back edge | Same |
+
+**Cached copies.** Each side also keeps a plain copy of the other side's index (`read_cache_`, `write_cache_`) and loads the atomic only when the copy says full or empty. The copy needs no order of its own: only its owner reads or writes it, and the value in it came from an acquire load, so the edge that load created still covers every slot the copy lets the caller use. A stale copy can only lag, which makes the queue look fuller or emptier than it is, never the reverse.
 
 `seq_cst` would add a single total order over all four operations. Nothing here needs one: each index has one writer, and neither thread makes a decision from the relative order of two different indices. That is also why each SPSC call takes a bounded number of steps and needs no read-modify-write at all.
 
@@ -53,13 +55,13 @@ The C++ orders above are the contract. What they cost depends on the hardware, a
 
 ## What GenMC proves about the SPSC queue
 
-The harness, `tests/model_check/spsc_genmc.cpp`, includes the real header. One producer pushes numbered items, one consumer pops them and asserts each arrives whole and in order, and that the queue is empty at the end. The payload is a plain (non-atomic) 64-bit word, so an ordering bug shows up as GenMC's "non-atomic race": the consumer could read a slot the producer is still writing.
+The harness, `tests/model_check/spsc_genmc.cpp`, includes the real header. One producer pushes numbered items, one consumer pops them and asserts each arrives whole and in order, and that the queue is empty at the end. Each push and pop is attempted once, and GenMC drops the executions in which that attempt fails. A retry loop would not terminate under GenMC, because a failed call refreshes its cached index, which is a store. Dropping failed attempts loses nothing: a failed call touches no slot, and it leaves its copy equal to its own position, so a retry would reload the index anyway, and every value a retry could read the single attempt can read too. The payload is a plain (non-atomic) 64-bit word, so an ordering bug shows up as GenMC's "non-atomic race": the consumer could read a slot the producer is still writing.
 
 **The shipped queue passes under every model tried**, at capacities 1, 2 and 3 with 4 or 5 items, which covers waiting on a full queue, waiting on an empty one and wrapping around the ring:
 
 | Model | What it stands for | Result |
 | --- | --- | --- |
-| RC11 | The C++ memory model | No errors, 1 / 27 / 353 executions |
+| RC11 | The C++ memory model | No errors, 1 / 12 / 51 executions |
 | IMM | A model for weakly ordered hardware that compiles soundly to ARMv8 and POWER | No errors |
 | TSO | x86-64 | No errors |
 | ARMv8 | GenMC's ARMv8 model | No errors (see the limits below) |
@@ -75,7 +77,7 @@ The harness, `tests/model_check/spsc_genmc.cpp`, includes the real header. One p
 
 So the four orders are both enough and necessary: none can be weakened, and nothing stronger (`seq_cst`) is used. This closes a gap the TSan checks leave open: [`spsc-mutation`](verification.md#why-the-mutation-check-exists) proves only that the tests notice the first mutant.
 
-The mutants are exact text replacements on a copy of the header. If the header changes so that a pattern no longer matches once, the script stops with an error rather than testing nothing, and `tools/test_model_check.py` checks this without GenMC.
+A run that ends with no complete execution, because every one was dropped, checked nothing; the script reports it as `vacuous` and fails, rather than counting it as a pass. The mutants are exact text replacements on a copy of the header. If the header changes so that a pattern no longer matches once, the script stops with an error rather than testing nothing, and `tools/test_model_check.py` checks this without GenMC.
 
 ## What the assembly shows
 

@@ -1,0 +1,58 @@
+{
+  "a": {
+    "label": "main",
+    "command": [
+      "/tmp/lat-base/peak_pulse_latency",
+      "--queue",
+      "spsc",
+      "--cpus",
+      "2,3",
+      "--mlock",
+      "--wait",
+      "spin",
+      "--timer",
+      "tsc",
+      "--alloc-guard",
+      "abort",
+      "--rate",
+      "0"
+    ]
+  },
+  "b": {
+    "label": "cached",
+    "command": [
+      "/tmp/lat-cached/peak_pulse_latency",
+      "--queue",
+      "spsc",
+      "--cpus",
+      "2,3",
+      "--mlock",
+      "--wait",
+      "spin",
+      "--timer",
+      "tsc",
+      "--alloc-guard",
+      "abort",
+      "--rate",
+      "0"
+    ]
+  },
+  "runs_each": 15,
+  "seconds": 2.0,
+  "series": "throughput",
+  "alpha": 0.05,
+  "metric": "items_per_second",
+  "verdict": "improved",
+  "table": {
+    "items_per_second": {
+      "median_a": 46777900.0,
+      "median_b": 66472900.0,
+      "diff_ci95": [
+        11951500.0,
+        32888800.0
+      ],
+      "p_value": 2.7983495853193056e-05,
+      "verdict": "improved"
+    }
+  }
+}

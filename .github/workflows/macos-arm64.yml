@@ -101,24 +101,25 @@ jobs:
             tests/progress_contract/spsc.cpp -o out/spsc_contract
           ./out/spsc_contract
       - name: SPSC vs MPMC benchmark, three SPSC layouts
-        # pad128: this header as shipped. pad64: x86-style 64-byte padding.
-        # cached: the cached-peer-index experiment in benchmarks/experiments,
-        # which is not shipped (see docs/spsc.md). All three run on the
-        # same runner, interleaved, so the comparison does not depend on which
-        # VM the job landed on.
+        # pad128: this header as shipped, with cached peer indices.
+        # pad64: the same with x86-style 64-byte padding. uncached: the
+        # shipped header with the cached-indices patch reversed, so every run
+        # keeps checking that the change still helps here (see docs/spsc.md).
+        # All three run on the same runner, interleaved, so the comparison
+        # does not depend on which VM the job landed on.
         run: |
-          mkdir -p out/cached
-          cp -R include out/cached/
-          patch -p1 -d out/cached < benchmarks/experiments/spsc-cached-indices.patch
+          mkdir -p out/uncached
+          cp -R include out/uncached/
+          patch -R -p1 -d out/uncached < benchmarks/experiments/spsc-cached-indices.patch
           build() {
             clang++ -std=c++20 -O3 -DNDEBUG -Wall -Wextra -Wpedantic -Werror "$@" \
               benchmarks/matched_load/spsc_pair.cpp -o "out/spsc_pair_$variant"
           }
           variant=pad128 build -Iinclude
           variant=pad64 build -Iinclude -DPEAK_PULSE_SPSC_CACHE_LINE_SIZE=64
-          variant=cached build -Iout/cached/include
+          variant=uncached build -Iout/uncached/include
           for round in 1 2; do
-            for variant in pad128 pad64 cached; do
+            for variant in pad128 pad64 uncached; do
               ./out/spsc_pair_$variant | sed "s/^/$variant,$round,/" | tee -a out/spsc-pair-raw.txt
             done
           done
@@ -138,7 +139,7 @@ jobs:
           print("| Queue | SPSC variant | Samples | Median | Range | Ordered |")
           print("| --- | --- | ---: | ---: | ---: | --- |")
           for q in ("spsc", "mpmc"):
-              for variant in ("pad128", "pad64", "cached"):
+              for variant in ("pad128", "pad64", "uncached"):
                   sel = [r for r in rows if r[3] == q and r[0] == variant]
                   v = sorted(float(r[7]) / 1e6 for r in sel)
                   ok = all(r[8] == "yes" for r in sel)
