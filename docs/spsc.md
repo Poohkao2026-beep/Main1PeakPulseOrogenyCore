@@ -35,6 +35,10 @@ The producer's `write_` index and the consumer's `read_` index each start a new 
 
 Padding the slot array onto its own line as well ran about a fifth slower in `spsc_pair` on a 4-vCPU Intel Xeon @ 2.10 GHz Linux VM with GCC 13.3 `-O3` (median 68 vs 89 million items/s over 21 samples each), so the slots still follow `read_` directly. The macOS arm64 workflow publishes the Apple Silicon numbers as a job summary and raw CSV.
 
+## Tried and not shipped: cached peer indices
+
+Several well-known SPSC queues keep a private copy of the other side's index and reload the shared atomic only when the copy says "full" or "empty", which saves a cross-core load on most calls. [`benchmarks/experiments/spsc-cached-indices.patch`](../benchmarks/experiments/spsc-cached-indices.patch) applies that change to this queue. It passes the contract tests under ThreadSanitizer, but in `spsc_pair` on the same Xeon VM it was about half as fast: median 41.5 vs 89.0 million items/s over 21 interleaved samples each, while the unchanged MPMC queue measured 13.9 in both builds ([raw CSV](../benchmarks/results/spsc-cached-indices-linux-x86_64-2026-12-14.csv)). Counting failed calls showed why in this harness: the consumer, no longer slowed by its own reloads, caught up and hit "empty" several times as often, and each miss costs a `yield`. A workload where the consumer has other work, or a busy-wait retry loop, could rank them differently; that is not measured here. The macOS arm64 workflow runs the patch beside the shipped layout so the Apple Silicon result is on record too.
+
 ## Verify
 
 ```sh
@@ -46,7 +50,7 @@ cmake --build build/matched --config Release
 ./build/matched/peak_pulse_spsc_pair
 ```
 
-With a multi-config generator the executable is in the `Release` subdirectory. Tests check empty/full behavior, preservation of an output on failure, exact FIFO order and payload integrity for 2,050,000 concurrent messages, repeated wrapping, peers held inactive by explicit synchronization, and SDK consumption. The benchmark separately validates every transferred sequence; timing is not a pass/fail gate. The Linux SPSC tests also passed standalone ThreadSanitizer and AddressSanitizer/UndefinedBehaviorSanitizer builds; leak detection was disabled, so no leak-check result is claimed.
+With a multi-config generator the executable is in the `Release` subdirectory. Tests check empty/full behavior, preservation of an output on failure, exact FIFO order and payload integrity for 2,050,000 concurrent messages, repeated wrapping, peers held inactive by explicit synchronization, and SDK consumption. The benchmark separately validates every transferred sequence; timing is not a pass/fail gate. `python3 tools/verify.py run spsc-tsan spsc-mutation` runs these tests under ThreadSanitizer and then proves they catch a planted ordering bug; see [verification](verification.md#why-the-mutation-check-exists). The Linux SPSC tests also passed a standalone AddressSanitizer/UndefinedBehaviorSanitizer build; leak detection was disabled, so no leak-check result is claimed.
 
 ## Reference run
 
