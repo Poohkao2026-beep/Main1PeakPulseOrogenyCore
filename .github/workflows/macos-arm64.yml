@@ -1,0 +1,109 @@
+name: macOS arm64
+
+# Apple Silicon is weakly ordered and has 128-byte cache lines, so it checks
+# things the x86-64 Linux jobs cannot. GitHub's macos-latest runners are arm64.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.check }} (Apple clang, arm64)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # asan-ubsan is left out: LeakSanitizer does not run on macOS arm64,
+        # and verify.py turns leak detection on.
+        check: [release, tsan, mutation]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Confirm Apple Silicon
+        run: |
+          test "$(uname -m)" = arm64
+          sysctl -n machdep.cpu.brand_string hw.cachelinesize
+      - name: Doctor
+        run: python3 tools/verify.py doctor --cxx clang++
+      - name: Verify
+        run: python3 tools/verify.py run ${{ matrix.check }} --cxx clang++ --jobs 3
+      - name: Upload report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64-verify-${{ matrix.check }}
+          path: |
+            build/verify/report.json
+            build/verify/*.log
+          if-no-files-found: warn
+
+  spsc:
+    name: SPSC contract and benchmark (Apple clang, arm64)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Record the machine
+        run: |
+          test "$(uname -m)" = arm64
+          mkdir -p out
+          {
+            echo "commit: $(git rev-parse --short HEAD)"
+            echo "cpu: $(sysctl -n machdep.cpu.brand_string)"
+            echo "hw.cachelinesize: $(sysctl -n hw.cachelinesize)"
+            echo "hw.ncpu: $(sysctl -n hw.ncpu)"
+            echo "macOS: $(sw_vers -productVersion)"
+            echo "compiler: $(clang++ --version | head -n 1)"
+            echo "note: GitHub-hosted runner VM, shared hardware; one data point, not a guarantee."
+          } | tee out/machine.txt
+      - name: SPSC contract, Release
+        run: |
+          clang++ -std=c++20 -O2 -Iinclude -Wall -Wextra -Wpedantic -Werror \
+            tests/progress_contract/spsc.cpp -o out/spsc_contract
+          ./out/spsc_contract
+      - name: SPSC contract, ThreadSanitizer
+        env:
+          TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
+        run: |
+          clang++ -std=c++20 -O1 -g -fsanitize=thread -Iinclude \
+            tests/progress_contract/spsc.cpp -o out/spsc_contract_tsan
+          ./out/spsc_contract_tsan
+      - name: SPSC vs MPMC benchmark
+        run: |
+          clang++ -std=c++20 -O3 -DNDEBUG -Iinclude -Wall -Wextra -Wpedantic -Werror \
+            benchmarks/matched_load/spsc_pair.cpp -o out/spsc_pair
+          ./out/spsc_pair | tee out/spsc-pair.csv
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import csv, statistics
+          rows = list(csv.DictReader(open("out/spsc-pair.csv")))
+          print("### SPSC vs MPMC on Apple Silicon (median of 7, million items/s)\n")
+          print("| Queue | Median | Range | Ordered |\n| --- | ---: | ---: | --- |")
+          for q in ("spsc", "mpmc"):
+              v = sorted(float(r["items_per_second"]) / 1e6 for r in rows if r["queue"] == q)
+              ok = all(r["ordered"] == "yes" for r in rows if r["queue"] == q)
+              print(f"| {q} | {statistics.median(v):.1f} | {v[0]:.1f}-{v[-1]:.1f} | {'yes' if ok else 'NO'} |")
+          print("\nRaw CSV and machine details are in the spsc-pair-macos-arm64 artifact.")
+          PY
+      - name: Upload raw results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spsc-pair-macos-arm64
+          path: |
+            out/*.csv
+            out/machine.txt
+          if-no-files-found: warn

@@ -62,4 +62,6 @@ The log hash ties the verdict to the exact output it was read from. CI uploads t
 - **Configure fails fetching GoogleTest**: the first configure needs network access, or installed GTest and Google Benchmark packages.
 - **MSVC**: `tsan` and `mutation` need a Clang or GCC toolchain. Windows coverage is the separate MSVC workflow.
 
+The [macOS arm64 workflow](../.github/workflows/macos-arm64.yml) runs `release`, `tsan` and `mutation` with Apple clang on Apple Silicon, which is weakly ordered, unlike x86-64. It also runs the SPSC contract test in Release and under TSan, and the SPSC vs MPMC benchmark, uploading the raw CSV. `asan-ubsan` is left out there because LeakSanitizer does not run on macOS arm64.
+
 The packaging and progress-contract checks live in [product verification](product-verification.md) and run in their own workflow.

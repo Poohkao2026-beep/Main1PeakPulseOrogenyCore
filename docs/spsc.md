@@ -29,6 +29,12 @@ const bool received = channel.try_pop(next);
 - The push publishes the new write index only after constructing the payload. The consumer acquires that index before touching the payload. The consumer releases its read index only after copying, so the producer's acquire prevents overwriting a slot still in use. Each thread is the sole writer of its own index; the relaxed self-load does not publish any data to the peer.
 - A paused producer does not prevent the consumer draining already published entries. A paused consumer does not prevent the producer using available capacity. A queue operation returns false when the observed cursor state offers no safe progress; it is not an out-of-band global size check. Buffering does not provide blocking waits, automatic retry, or shutdown coordination.
 
+## Cache-line layout
+
+The producer's `write_` index and the consumer's `read_` index each start a new cache line, so one thread's store does not invalidate the line the other is spinning on. The line size is `spsc_cache_line_size`: 128 bytes on Apple Silicon, whose cores report `hw.cachelinesize = 128`, and 64 bytes elsewhere. On x86-64 the generated code is identical to the 64-byte layout the reference run used.
+
+Padding the slot array onto its own line as well ran about a fifth slower in `spsc_pair` on a 4-vCPU Intel Xeon @ 2.10 GHz Linux VM with GCC 13.3 `-O3` (median 68 vs 89 million items/s over 21 samples each), so the slots still follow `read_` directly. The macOS arm64 workflow publishes the Apple Silicon numbers as a job summary and raw CSV.
+
 ## Verify
 
 ```sh
