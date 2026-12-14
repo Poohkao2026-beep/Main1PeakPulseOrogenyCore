@@ -34,6 +34,19 @@ runs a performance-harness smoke test that checks JSON output.
 | `tsan` | ThreadSanitizer, run separately from ASan |
 | `release` | Optimized build, with LTO where supported |
 
+To run everything CI runs, in one command:
+
+```sh
+python3 tools/verify.py run --all
+```
+
+That builds and tests Release, ASan with UBSan, and TSan, then runs a
+mutation check: it weakens the queue's publication store from `release` to
+`relaxed` and requires the tests to fail with a ThreadSanitizer data race.
+A green run therefore shows the tests can catch the bug they were written
+for, not only that they pass. See [verification](docs/verification.md) for
+what each check proves and what it does not.
+
 Sanitizer support depends on the compiler and platform. TSan is not available
 with MSVC; use a supported Linux toolchain. See the
 [Actions results](https://github.com/Poohkao2026-beep/Main1PeakPulseOrogenyCore/actions) for checks on specific commits, and the
@@ -133,7 +146,8 @@ and see the [benchmark methodology](docs/benchmarking.md).
 - [ ] Telemetry message types and ingestion
 - [ ] 3D structure-of-arrays grid and stress-propagation model with numerical validation
 - [ ] Worker pool, simulation loop, and graceful drain
-- [ ] Broader sanitizer coverage and a benchmark regression gate
+- [x] Sanitizer and mutation checks on every pull request, with GCC and Clang
+- [ ] Benchmark regression gate on a pinned, idle runner
 
 ## License
 

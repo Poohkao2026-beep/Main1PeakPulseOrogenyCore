@@ -49,3 +49,6 @@ compile_commands.json
 vcpkg_installed/
 Testing/
 .cache/
+
+# Python bytecode from tools/
+__pycache__/
