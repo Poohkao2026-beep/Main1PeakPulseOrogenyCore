@@ -41,8 +41,8 @@ python3 tools/verify.py run --all
 ```
 
 That builds and tests Release, ASan with UBSan, and TSan, then runs a
-mutation check: it weakens the queue's publication store from `release` to
-`relaxed` and requires the tests to fail with a ThreadSanitizer data race.
+mutation check for each queue: it weakens the publication store from `release`
+to `relaxed` and requires the tests to fail with a ThreadSanitizer data race.
 A green run therefore shows the tests can catch the bug they were written
 for, not only that they pass. See [verification](docs/verification.md) for
 what each check proves and what it does not.

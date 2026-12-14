@@ -11,7 +11,8 @@ import verify
 
 RACE_LOG = (
     "WARNING: ThreadSanitizer: data race (pid=1)\n"
-    f"  2 - {verify.MUTATION_SENTINEL_TEST} (Failed)\n"
+    "The following tests FAILED:\n"
+    f"\t  2 - {verify.MUTATION_SENTINEL_TEST} (Failed)\n"
 )
 
 
@@ -34,19 +35,70 @@ class JudgeTests(unittest.TestCase):
         self.assertIn("survived", reason)
 
     def test_kill_without_a_race_is_rejected(self):
-        log = f"{verify.MUTATION_SENTINEL_TEST} (Failed)\nSegmentation fault\n"
+        log = ("The following tests FAILED:\n"
+               f"\t  2 - {verify.MUTATION_SENTINEL_TEST} (SEGFAULT)\n")
         self.assertEqual(verify.judge("killed", True, True, 8, log)[0], "failed")
 
     def test_kill_must_include_the_sentinel_test(self):
-        log = "WARNING: ThreadSanitizer: data race\n  10 - Stress (Failed)\n"
+        log = ("WARNING: ThreadSanitizer: data race\nThe following tests FAILED:\n"
+               "\t 10 - Stress (Failed)\n")
         self.assertEqual(verify.judge("killed", True, True, 8, log)[0], "failed")
 
     def test_real_kill_passes(self):
         self.assertEqual(verify.judge("killed", True, True, 8, RACE_LOG)[0], "passed")
 
+    def test_sentinel_listed_as_passed_is_not_a_kill(self):
+        # ctest names every test; a passing sentinel must not count.
+        log = ("WARNING: ThreadSanitizer: data race\n"
+               f"1/9 Test #2: {verify.MUTATION_SENTINEL_TEST} ...   Passed    0.01 sec\n"
+               "The following tests FAILED:\n"
+               "\t 10 - Stress (Failed)\n")
+        status, reason = verify.judge("killed", True, True, 8, log)
+        self.assertEqual(status, "failed")
+        self.assertIn("did not fail", reason)
+
+    def test_each_check_names_its_own_sentinel(self):
+        log = ("WARNING: ThreadSanitizer: data race\nThe following tests FAILED:\n"
+               f"\t  2 - {verify.SPSC_SENTINEL_TEST} (Failed)\n")
+        self.assertEqual(verify.judge("killed", True, True, 8, log)[0], "failed")
+        self.assertEqual(verify.judge("killed", True, True, 8, log,
+                                      sentinel=verify.SPSC_SENTINEL_TEST)[0], "passed")
+
+    def test_aborted_sentinel_counts_as_failed(self):
+        # Apple's TSan runtime aborts the process instead of exiting non-zero.
+        log = ("WARNING: ThreadSanitizer: data race\n"
+               "2/2 Test #2: peak_pulse_spsc_contract ...Subprocess aborted***Exception:\n"
+               "The following tests FAILED:\n"
+               "\t  2 - peak_pulse_spsc_contract (Subprocess aborted)\n"
+               "Errors while running CTest\n")
+        self.assertEqual(verify.judge("killed", True, True, 8, log,
+                                      sentinel=verify.SPSC_SENTINEL_TEST)[0], "passed")
+
+    def test_spsc_checks_build_the_contract_project(self):
+        by_name = {c.name: c for c in verify.CHECKS}
+        for name in ("spsc-tsan", "spsc-mutation"):
+            argv = verify.plan(by_name[name], Path("/tmp/out"), None, 2)[0]
+            self.assertEqual(argv[argv.index("-S") + 1],
+                             str(verify.ROOT / "tests" / "progress_contract"))
+        self.assertEqual(by_name["spsc-mutation"].sentinel, verify.SPSC_SENTINEL_TEST)
+
     def test_unknown_expectation_raises(self):
         with self.assertRaises(ValueError):
             verify.judge("maybe", True, True, 0, "")
+
+
+class SanitizerEnvTests(unittest.TestCase):
+    def test_linux_uses_the_shared_options(self):
+        self.assertEqual(verify.sanitizer_env("Linux"), verify.SANITIZER_ENV)
+
+    def test_macos_checks_accesses_inside_interceptors(self):
+        tsan = verify.sanitizer_env("Darwin")["TSAN_OPTIONS"]
+        self.assertTrue(tsan.startswith(verify.SANITIZER_ENV["TSAN_OPTIONS"]))
+        self.assertIn("ignore_interceptors_accesses=0", tsan)
+
+    def test_shared_options_are_not_modified(self):
+        verify.sanitizer_env("Darwin")
+        self.assertNotIn("ignore_interceptors", verify.SANITIZER_ENV["TSAN_OPTIONS"])
 
 
 class DoctorTests(unittest.TestCase):

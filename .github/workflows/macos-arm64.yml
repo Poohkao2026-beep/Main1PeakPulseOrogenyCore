@@ -1,0 +1,158 @@
+name: macOS arm64
+
+# Apple Silicon is weakly ordered and has 128-byte cache lines, so it checks
+# things the x86-64 Linux jobs cannot. GitHub's macos-latest runners are arm64.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.name }} (Apple clang, arm64)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # asan-ubsan is left out: LeakSanitizer does not run on macOS arm64,
+        # and verify.py turns leak detection on. The SPSC checks share a job
+        # with their MPMC counterparts: GitHub runs only a few macOS jobs at a
+        # time per account, and jobs left waiting for a runner were cancelled.
+        include:
+          - { name: release, checks: release }
+          - { name: tsan, checks: tsan spsc-tsan }
+          - { name: mutation, checks: mutation spsc-mutation }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Confirm Apple Silicon
+        run: |
+          test "$(uname -m)" = arm64
+          sysctl -n machdep.cpu.brand_string hw.cachelinesize
+      - name: Doctor
+        run: python3 tools/verify.py doctor --cxx clang++
+      - name: Verify
+        run: python3 tools/verify.py run ${{ matrix.checks }} --keep-going --cxx clang++ --jobs 3
+      - name: Show which tests caught the mutant
+        if: always() && matrix.name == 'mutation'
+        run: |
+          for log in build/verify/*mutation.log; do
+            echo "== $log"
+            grep -E 'Test +#.*(Failed|aborted)|SUMMARY: ThreadSanitizer' "$log" || true
+          done
+      - name: Show the end of each log on failure
+        # Artifacts need a download; the job log is one click from the PR.
+        if: failure()
+        run: |
+          for log in build/verify/*.log; do
+            echo "::group::$log (last 200 lines)"
+            tail -n 200 "$log"
+            echo "::endgroup::"
+          done
+      - name: Upload report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64-verify-${{ matrix.name }}
+          path: |
+            build/verify/report.json
+            build/verify/*.log
+          if-no-files-found: warn
+
+  spsc:
+    name: SPSC benchmark (Apple clang, arm64)
+    # Starts after the checks, so it never waits in the macOS queue beside
+    # them; queued macOS jobs were cancelled after 15 minutes. It also means
+    # the benchmark only runs on code that passed the checks.
+    needs: check
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Record the machine
+        run: |
+          test "$(uname -m)" = arm64
+          mkdir -p out
+          {
+            echo "commit: $(git rev-parse --short HEAD)"
+            echo "cpu: $(sysctl -n machdep.cpu.brand_string)"
+            echo "hw.cachelinesize: $(sysctl -n hw.cachelinesize)"
+            echo "hw.ncpu: $(sysctl -n hw.ncpu)"
+            echo "macOS: $(sw_vers -productVersion)"
+            echo "compiler: $(clang++ --version | head -n 1)"
+            echo "note: GitHub-hosted runner VM, shared hardware; one data point, not a guarantee."
+          } | tee out/machine.txt
+      - name: SPSC contract, Release
+        run: |
+          clang++ -std=c++20 -O2 -Iinclude -Wall -Wextra -Wpedantic -Werror \
+            tests/progress_contract/spsc.cpp -o out/spsc_contract
+          ./out/spsc_contract
+      - name: SPSC vs MPMC benchmark, three SPSC layouts
+        # pad128: this header as shipped. pad64: x86-style 64-byte padding.
+        # cached: the cached-peer-index experiment in benchmarks/experiments,
+        # which is not shipped (see docs/spsc.md). All three run on the
+        # same runner, interleaved, so the comparison does not depend on which
+        # VM the job landed on.
+        run: |
+          mkdir -p out/cached
+          cp -R include out/cached/
+          patch -p1 -d out/cached < benchmarks/experiments/spsc-cached-indices.patch
+          build() {
+            clang++ -std=c++20 -O3 -DNDEBUG -Wall -Wextra -Wpedantic -Werror "$@" \
+              benchmarks/matched_load/spsc_pair.cpp -o "out/spsc_pair_$variant"
+          }
+          variant=pad128 build -Iinclude
+          variant=pad64 build -Iinclude -DPEAK_PULSE_SPSC_CACHE_LINE_SIZE=64
+          variant=cached build -Iout/cached/include
+          for round in 1 2; do
+            for variant in pad128 pad64 cached; do
+              ./out/spsc_pair_$variant | sed "s/^/$variant,$round,/" | tee -a out/spsc-pair-raw.txt
+            done
+          done
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import csv, statistics
+          rows = []
+          for line in open("out/spsc-pair-raw.txt"):
+              parts = line.strip().split(",")
+              if len(parts) == 9 and parts[2] != "sample":
+                  rows.append(parts)
+          with open("out/spsc-pair.csv", "w", newline="") as f:
+              w = csv.writer(f)
+              w.writerow(["variant", "round", "sample", "queue", "capacity",
+                          "items", "seconds", "items_per_second", "ordered"])
+              w.writerows(rows)
+          print("### SPSC vs MPMC on Apple Silicon (million items/s)\n")
+          print("| Queue | SPSC variant | Samples | Median | Range | Ordered |")
+          print("| --- | --- | ---: | ---: | ---: | --- |")
+          for q in ("spsc", "mpmc"):
+              for variant in ("pad128", "pad64", "cached"):
+                  sel = [r for r in rows if r[3] == q and r[0] == variant]
+                  v = sorted(float(r[7]) / 1e6 for r in sel)
+                  ok = all(r[8] == "yes" for r in sel)
+                  print(f"| {q} | {variant} | {len(v)} | {statistics.median(v):.1f} | "
+                        f"{v[0]:.1f}-{v[-1]:.1f} | {'yes' if ok else 'NO'} |")
+          print("\nThe MPMC ring is the same in every variant; its rows show run-to-run noise.")
+          print("Raw CSV and machine details are in the spsc-pair-macos-arm64 artifact.")
+          PY
+      - name: Upload raw results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spsc-pair-macos-arm64
+          path: |
+            out/*.csv
+            out/machine.txt
+          if-no-files-found: warn

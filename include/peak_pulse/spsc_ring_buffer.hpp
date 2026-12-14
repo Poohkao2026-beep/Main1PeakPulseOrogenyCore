@@ -9,6 +9,23 @@
 
 namespace peak_pulse {
 
+// Distance that keeps the producer's and the consumer's hot data off one
+// cache line. Apple M-series cores report 128-byte lines
+// (`sysctl hw.cachelinesize`), so 64 would let the two indices share a line
+// there. Other targets keep the 64 bytes the published x86-64 results used.
+// PEAK_PULSE_SPSC_CACHE_LINE_SIZE overrides it, so a benchmark can compare
+// layouts on one machine.
+#if defined(PEAK_PULSE_SPSC_CACHE_LINE_SIZE)
+inline constexpr std::size_t spsc_cache_line_size = PEAK_PULSE_SPSC_CACHE_LINE_SIZE;
+#elif defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
+inline constexpr std::size_t spsc_cache_line_size = 128;
+#else
+inline constexpr std::size_t spsc_cache_line_size = 64;
+#endif
+static_assert(spsc_cache_line_size >= alignof(std::atomic<std::size_t>) &&
+                  (spsc_cache_line_size & (spsc_cache_line_size - 1)) == 0,
+              "spsc_cache_line_size must be a power of two that fits an index");
+
 template <class T>
 concept SpscPayload = std::is_object_v<T> && !std::is_array_v<T> &&
                       !std::is_const_v<T> && !std::is_volatile_v<T> &&
@@ -25,6 +42,7 @@ class SpscRingBuffer {
 
  public:
   static constexpr auto capacity = Capacity;
+  static constexpr std::size_t cache_line_size = spsc_cache_line_size;
   static constexpr bool is_always_lock_free = true;
 
   SpscRingBuffer() noexcept = default;
@@ -37,7 +55,7 @@ class SpscRingBuffer {
     const auto next = advance(write);
     if (next == read_.load(std::memory_order_acquire)) return false;
     slots_[write].emplace(value);
-    write_.store(next, std::memory_order_release);
+    write_.store(next, publish_order);
     return true;
   }
 
@@ -55,8 +73,20 @@ class SpscRingBuffer {
     return ++pos == slot_count ? 0 : pos;
   }
 
-  alignas(64) std::atomic<std::size_t> write_{0};
-  alignas(64) std::atomic<std::size_t> read_{0};
+#if defined(PEAK_PULSE_SPSC_MUTATE_WEAKEN_ORDER)
+  // Mutant for the SPSC ThreadSanitizer check: publishes the write index
+  // without release, so the consumer may read a slot before its payload.
+  static constexpr auto publish_order = std::memory_order_relaxed;
+#else
+  static constexpr auto publish_order = std::memory_order_release;
+#endif
+
+  // Written only by the producer.
+  alignas(cache_line_size) std::atomic<std::size_t> write_{0};
+  // Written only by the consumer.
+  alignas(cache_line_size) std::atomic<std::size_t> read_{0};
+  // Not padded onto its own line: on the x86-64 test host that layout ran
+  // about a fifth slower in spsc_pair, so it waits for a measured reason.
   std::array<std::optional<T>, slot_count> slots_{};
 };
 
