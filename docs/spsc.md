@@ -35,9 +35,18 @@ The producer's `write_` index and the consumer's `read_` index each start a new 
 
 Padding the slot array onto its own line as well ran about a fifth slower in `spsc_pair` on a 4-vCPU Intel Xeon @ 2.10 GHz Linux VM with GCC 13.3 `-O3` (median 68 vs 89 million items/s over 21 samples each), so the slots still follow `read_` directly. The macOS arm64 workflow publishes the Apple Silicon numbers as a job summary and raw CSV.
 
-## Tried and not shipped: cached peer indices
+## Measured, not shipped yet: cached peer indices
 
-Several well-known SPSC queues keep a private copy of the other side's index and reload the shared atomic only when the copy says "full" or "empty", which saves a cross-core load on most calls. [`benchmarks/experiments/spsc-cached-indices.patch`](../benchmarks/experiments/spsc-cached-indices.patch) applies that change to this queue. It passes the contract tests under ThreadSanitizer, but in `spsc_pair` on the same Xeon VM it was about half as fast: median 41.5 vs 89.0 million items/s over 21 interleaved samples each, while the unchanged MPMC queue measured 13.9 in both builds ([raw CSV](../benchmarks/results/spsc-cached-indices-linux-x86_64-2026-12-14.csv)). Counting failed calls showed why in this harness: the consumer, no longer slowed by its own reloads, caught up and hit "empty" several times as often, and each miss costs a `yield`. A workload where the consumer has other work, or a busy-wait retry loop, could rank them differently; that is not measured here. The macOS arm64 workflow runs the patch beside the shipped layout so the Apple Silicon result is on record too.
+Several well-known SPSC queues keep a private copy of the other side's index and reload the shared atomic only when the copy says "full" or "empty", which saves a cross-core load on most calls. [`benchmarks/experiments/spsc-cached-indices.patch`](../benchmarks/experiments/spsc-cached-indices.patch) applies that change to this queue. It passes the contract tests under ThreadSanitizer, but in `spsc_pair` on the same Xeon VM it was about half as fast: median 41.5 vs 89.0 million items/s over 21 interleaved samples each, while the unchanged MPMC queue measured 13.9 in both builds ([raw CSV](../benchmarks/results/spsc-cached-indices-linux-x86_64-2026-12-14.csv)). Counting failed calls showed why in this harness: the consumer, no longer slowed by its own reloads, caught up and hit "empty" several times as often, and each miss costs a `yield`.
+
+On Apple Silicon the result reverses. The macOS arm64 workflow runs the patch beside the shipped layout on the same runner, and on two runs (an Apple M1 (Virtual) GitHub runner with 3 vCPUs, macOS 26.7.3, Apple clang 21) the cached version was the faster SPSC queue both times:
+
+| CI run | Shipped, 128-byte padding | 64-byte padding | Cached peer indices |
+| --- | ---: | ---: | ---: |
+| `eb87dd6` | 38.6 | 34.3 | 66.8 |
+| `47d2678` | 36.6 | 32.9 | 70.4 |
+
+Median million items/s, 14 samples per cell ([raw CSV](../benchmarks/results/spsc-cached-indices-macos-arm64-2026-12-14.csv)). Both machines are shared virtual machines, so neither result is a statement about dedicated hardware, and a change that halves throughput on one platform is not shipped on the strength of two CI runs on the other. Shipping it for Apple arm64 only would mean two code paths, each covered by the CI of its own platform; that is a decision for a follow-up with measurements on real hardware.
 
 ## Verify
 

@@ -91,7 +91,7 @@ jobs:
       - name: SPSC vs MPMC benchmark, three SPSC layouts
         # pad128: this header as shipped. pad64: x86-style 64-byte padding.
         # cached: the cached-peer-index experiment in benchmarks/experiments,
-        # which ran slower on x86-64 and is not shipped. All three run on the
+        # which is not shipped (see docs/spsc.md). All three run on the
         # same runner, interleaved, so the comparison does not depend on which
         # VM the job landed on.
         run: |
