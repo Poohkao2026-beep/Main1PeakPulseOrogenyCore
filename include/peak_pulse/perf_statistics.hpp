@@ -74,7 +74,9 @@ class LogHistogram final {
     if (value == 0) {
       return 0;
     }
-    const unsigned exponent = std::bit_width(value) - 1U;
+    // std::bit_width returns int (C++20) or T (after LWG 3656); value != 0,
+    // so the width is at least 1 and the cast is exact either way.
+    const unsigned exponent = static_cast<unsigned>(std::bit_width(value)) - 1U;
     const std::uint64_t base = std::uint64_t{1} << exponent;
     const std::uint64_t delta = value - base;
     const std::uint64_t sub_bucket =

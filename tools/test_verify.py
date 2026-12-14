@@ -1,0 +1,98 @@
+"""Tests for tools/verify.py. Run: python3 -m unittest discover -s tools -p 'test_*.py'"""
+
+import contextlib
+import io
+import json
+import unittest
+from unittest import mock
+from pathlib import Path
+
+import verify
+
+RACE_LOG = (
+    "WARNING: ThreadSanitizer: data race (pid=1)\n"
+    f"  2 - {verify.MUTATION_SENTINEL_TEST} (Failed)\n"
+)
+
+
+class JudgeTests(unittest.TestCase):
+    def test_passing_suite_passes(self):
+        self.assertEqual(verify.judge("pass", True, True, 0, "")[0], "passed")
+
+    def test_failing_suite_fails(self):
+        status, reason = verify.judge("pass", True, True, 8, "")
+        self.assertEqual(status, "failed")
+        self.assertIn("8", reason)
+
+    def test_build_failure_is_never_a_kill(self):
+        self.assertEqual(verify.judge("killed", True, False, None, RACE_LOG)[0], "failed")
+        self.assertEqual(verify.judge("killed", False, False, None, RACE_LOG)[0], "failed")
+
+    def test_surviving_mutant_fails(self):
+        status, reason = verify.judge("killed", True, True, 0, "")
+        self.assertEqual(status, "failed")
+        self.assertIn("survived", reason)
+
+    def test_kill_without_a_race_is_rejected(self):
+        log = f"{verify.MUTATION_SENTINEL_TEST} (Failed)\nSegmentation fault\n"
+        self.assertEqual(verify.judge("killed", True, True, 8, log)[0], "failed")
+
+    def test_kill_must_include_the_sentinel_test(self):
+        log = "WARNING: ThreadSanitizer: data race\n  10 - Stress (Failed)\n"
+        self.assertEqual(verify.judge("killed", True, True, 8, log)[0], "failed")
+
+    def test_real_kill_passes(self):
+        self.assertEqual(verify.judge("killed", True, True, 8, RACE_LOG)[0], "passed")
+
+    def test_unknown_expectation_raises(self):
+        with self.assertRaises(ValueError):
+            verify.judge("maybe", True, True, 0, "")
+
+
+class DoctorTests(unittest.TestCase):
+    def test_unreadable_proc_file_is_not_a_crash(self):
+        with mock.patch.object(verify.Path, "read_text", side_effect=PermissionError("root only")):
+            result = verify.doctor(None)
+        self.assertIn("tools", result)
+
+
+class CliTests(unittest.TestCase):
+    def run_cli(self, *argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = verify.main(list(argv))
+        return code, buf.getvalue()
+
+    def test_list_names_every_check_with_its_limits(self):
+        code, out = self.run_cli("list", "--json")
+        self.assertEqual(code, 0)
+        rows = json.loads(out)
+        self.assertEqual([r["name"] for r in rows], list(verify.CHECK_NAMES))
+        for row in rows:
+            self.assertTrue(row["proves"] and row["does_not_prove"])
+
+    def test_dry_run_runs_nothing_and_shows_mutation_flag(self):
+        out_dir = Path("/nonexistent/verify-dry-run")
+        code, out = self.run_cli("run", "mutation", "--dry-run", "--json", "--out", str(out_dir))
+        self.assertEqual(code, 0)
+        steps = json.loads(out)["mutation"]
+        self.assertIn("-DPEAK_PULSE_MUTATE_WEAKEN_ORDER=ON", steps[0])
+        self.assertIn("-DPEAK_PULSE_ENABLE_TSAN=ON", steps[0])
+        self.assertTrue(steps[-1].startswith("ctest"))
+        self.assertFalse(out_dir.exists())
+
+    def test_unknown_check_explains_the_choices(self):
+        with self.assertRaises(SystemExit) as caught:
+            self.run_cli("run", "tsna")
+        message = str(caught.exception)
+        for name in verify.CHECK_NAMES:
+            self.assertIn(name, message)
+
+    def test_run_without_checks_asks_for_one(self):
+        with self.assertRaises(SystemExit) as caught:
+            self.run_cli("run")
+        self.assertIn("--all", str(caught.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()
