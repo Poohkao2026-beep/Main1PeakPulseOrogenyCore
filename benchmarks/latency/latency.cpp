@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -233,7 +234,11 @@ Options parse(int argc, char** argv) {
       else usage("--timer must be tsc or steady");
     } else if (a == "--cpus") {
       const auto v = next();
-      if (std::sscanf(v.c_str(), "%d,%d", &o.producer_cpu, &o.consumer_cpu) != 2)
+      // std::from_chars, not sscanf, which MSVC rejects as unsafe under /WX.
+      const char* end = v.data() + v.size();
+      const auto first = std::from_chars(v.data(), end, o.producer_cpu);
+      if (first.ec != std::errc{} || first.ptr == end || *first.ptr != ',' ||
+          std::from_chars(first.ptr + 1, end, o.consumer_cpu).ptr != end)
         usage("--cpus takes PRODUCER,CONSUMER");
     } else if (a == "--mlock") {
       o.mlock = true;

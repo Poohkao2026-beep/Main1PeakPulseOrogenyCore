@@ -19,7 +19,7 @@ SPSC queue, previous header (before) against the shipped one (after), each side 
 | L1 and LLC misses | not supported | not supported | | | same |
 | Heap allocations after start | 0 | 0 | | | every run had the guard set to abort |
 | ThreadSanitizer | clean | clean | | | `verify --all`, stress test, allocation guard |
-| Journal chaos | | | | | SET-PULSE, see its pull request |
+| Journal chaos (SET-PULSE) | 4 faults in 350 damaged journals | 0 faults | | | [set-pulse-practice PR 5](https://github.com/Poohkao2026-beep/set-pulse-practice/pull/5): 50 runs of truncation, torn writes, and bit flips in a record, its CRC, its size field and the header, plus 50 SIGKILLs mid-ingest; each file replayed twice with identical output; golden digest unchanged |
 
 The same comparison in the repository's own `spsc_pair` benchmark (unpinned, `yield`), 35 samples per side: 69.4 to 97.2 M items/s (p < 0.001). The MPMC queue, which did not change, measured 10.5 and 10.1 M items/s in those runs (p = 0.73), so the machine did not drift between sides.
 
