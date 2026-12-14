@@ -49,6 +49,20 @@ class JudgeTests(unittest.TestCase):
             verify.judge("maybe", True, True, 0, "")
 
 
+class SanitizerEnvTests(unittest.TestCase):
+    def test_linux_uses_the_shared_options(self):
+        self.assertEqual(verify.sanitizer_env("Linux"), verify.SANITIZER_ENV)
+
+    def test_macos_checks_accesses_inside_interceptors(self):
+        tsan = verify.sanitizer_env("Darwin")["TSAN_OPTIONS"]
+        self.assertTrue(tsan.startswith(verify.SANITIZER_ENV["TSAN_OPTIONS"]))
+        self.assertIn("ignore_interceptors_accesses=0", tsan)
+
+    def test_shared_options_are_not_modified(self):
+        verify.sanitizer_env("Darwin")
+        self.assertNotIn("ignore_interceptors", verify.SANITIZER_ENV["TSAN_OPTIONS"])
+
+
 class DoctorTests(unittest.TestCase):
     def test_unreadable_proc_file_is_not_a_crash(self):
         with mock.patch.object(verify.Path, "read_text", side_effect=PermissionError("root only")):

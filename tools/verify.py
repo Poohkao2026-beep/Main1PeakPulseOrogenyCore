@@ -38,6 +38,21 @@ SANITIZER_ENV = {
     "TSAN_OPTIONS": "halt_on_error=1:second_deadlock_stack=1",
 }
 
+
+def sanitizer_env(system: str | None = None) -> dict[str, str]:
+    """SANITIZER_ENV, adjusted for the host platform.
+
+    Apple's ThreadSanitizer runtime ignores memory accesses made inside its
+    interceptors by default (ignore_interceptors_accesses), and payload copies
+    such as memcpy go through them. With that default, the race the mutation
+    check plants went unreported on macOS arm64. Turning the flag off matches
+    the Linux runtime.
+    """
+    env = dict(SANITIZER_ENV)
+    if (system or platform.system()) == "Darwin":
+        env["TSAN_OPTIONS"] += ":ignore_interceptors_accesses=0"
+    return env
+
 # The test that pins the release ordering. If the mutant survives it, the
 # suite no longer guards the property the queue depends on.
 MUTATION_SENTINEL_TEST = "RingBufferTests.PublishesSlotDataWithReleaseOrdering"
@@ -246,7 +261,7 @@ def plan(check: Check, out: Path, cxx: str | None, jobs: int) -> list[list[str]]
 def run_check(check: Check, out: Path, cxx: str | None, jobs: int) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     log_path = out / f"{check.name}.log"
-    env = {**os.environ, **SANITIZER_ENV}
+    env = {**os.environ, **sanitizer_env()}
     started = time.monotonic()
     results: list[int | None] = []
     with log_path.open("w", encoding="utf-8") as log:

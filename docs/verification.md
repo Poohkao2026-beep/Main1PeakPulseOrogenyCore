@@ -60,6 +60,7 @@ The log hash ties the verdict to the exact output it was read from. CI uploads t
 
 - **`vm.mmap_rnd_bits is 32`**: older TSan runtimes crash on newer kernels. Run `sudo sysctl vm.mmap_rnd_bits=28`. `doctor` checks this for you.
 - **Configure fails fetching GoogleTest**: the first configure needs network access, or installed GTest and Google Benchmark packages.
+- **macOS**: Apple's ThreadSanitizer runtime ignores accesses made inside its interceptors by default, and Clang routes payload copies through `__tsan_memcpy`, one of them. The planted race then goes unreported, so `verify.py` adds `ignore_interceptors_accesses=0` to `TSAN_OPTIONS` on macOS.
 - **MSVC**: `tsan` and `mutation` need a Clang or GCC toolchain. Windows coverage is the separate MSVC workflow.
 
 The [macOS arm64 workflow](../.github/workflows/macos-arm64.yml) runs `release`, `tsan` and `mutation` with Apple clang on Apple Silicon, which is weakly ordered, unlike x86-64. It also runs the SPSC contract test in Release and under TSan, and the SPSC vs MPMC benchmark, uploading the raw CSV. `asan-ubsan` is left out there because LeakSanitizer does not run on macOS arm64.
