@@ -25,7 +25,8 @@ static_assert(!HasQueue<const Event, 1>);
 static_assert(!HasQueue<std::thread, 1>);
 static_assert(!std::is_copy_constructible_v<peak_pulse::SpscRingBuffer<Event, 1>>);
 static_assert(peak_pulse::SpscRingBuffer<Event, 1>::is_always_lock_free);
-#if defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
+#if defined(PEAK_PULSE_SPSC_CACHE_LINE_SIZE)
+#elif defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
 static_assert(peak_pulse::spsc_cache_line_size == 128, "Apple Silicon lines are 128 bytes");
 #else
 static_assert(peak_pulse::spsc_cache_line_size == 64);

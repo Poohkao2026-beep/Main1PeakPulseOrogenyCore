@@ -13,11 +13,18 @@ namespace peak_pulse {
 // cache line. Apple M-series cores report 128-byte lines
 // (`sysctl hw.cachelinesize`), so 64 would let the two indices share a line
 // there. Other targets keep the 64 bytes the published x86-64 results used.
-#if defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
+// PEAK_PULSE_SPSC_CACHE_LINE_SIZE overrides it, so a benchmark can compare
+// layouts on one machine.
+#if defined(PEAK_PULSE_SPSC_CACHE_LINE_SIZE)
+inline constexpr std::size_t spsc_cache_line_size = PEAK_PULSE_SPSC_CACHE_LINE_SIZE;
+#elif defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
 inline constexpr std::size_t spsc_cache_line_size = 128;
 #else
 inline constexpr std::size_t spsc_cache_line_size = 64;
 #endif
+static_assert(spsc_cache_line_size >= alignof(std::atomic<std::size_t>) &&
+                  (spsc_cache_line_size & (spsc_cache_line_size - 1)) == 0,
+              "spsc_cache_line_size must be a power of two that fits an index");
 
 template <class T>
 concept SpscPayload = std::is_object_v<T> && !std::is_array_v<T> &&

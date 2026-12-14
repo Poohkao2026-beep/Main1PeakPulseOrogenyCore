@@ -39,6 +39,15 @@ jobs:
         run: python3 tools/verify.py doctor --cxx clang++
       - name: Verify
         run: python3 tools/verify.py run ${{ matrix.check }} --cxx clang++ --jobs 3
+      - name: Show the end of each log on failure
+        # Artifacts need a download; the job log is one click from the PR.
+        if: failure()
+        run: |
+          for log in build/verify/*.log; do
+            echo "::group::$log (last 200 lines)"
+            tail -n 200 "$log"
+            echo "::endgroup::"
+          done
       - name: Upload report and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -82,21 +91,44 @@ jobs:
           clang++ -std=c++20 -O1 -g -fsanitize=thread -Iinclude \
             tests/progress_contract/spsc.cpp -o out/spsc_contract_tsan
           ./out/spsc_contract_tsan
-      - name: SPSC vs MPMC benchmark
+      - name: SPSC vs MPMC benchmark, 128- and 64-byte index padding
+        # Both layouts run on the same runner, interleaved, so the comparison
+        # does not depend on which VM the job landed on.
         run: |
-          clang++ -std=c++20 -O3 -DNDEBUG -Iinclude -Wall -Wextra -Wpedantic -Werror \
-            benchmarks/matched_load/spsc_pair.cpp -o out/spsc_pair
-          ./out/spsc_pair | tee out/spsc-pair.csv
+          for line in 128 64; do
+            clang++ -std=c++20 -O3 -DNDEBUG -Iinclude -Wall -Wextra -Wpedantic -Werror \
+              -DPEAK_PULSE_SPSC_CACHE_LINE_SIZE=$line \
+              benchmarks/matched_load/spsc_pair.cpp -o out/spsc_pair_$line
+          done
+          for round in 1 2; do
+            for line in 128 64; do
+              ./out/spsc_pair_$line | sed "s/^/$line,$round,/" | tee -a out/spsc-pair-raw.txt
+            done
+          done
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import csv, statistics
-          rows = list(csv.DictReader(open("out/spsc-pair.csv")))
-          print("### SPSC vs MPMC on Apple Silicon (median of 7, million items/s)\n")
-          print("| Queue | Median | Range | Ordered |\n| --- | ---: | ---: | --- |")
+          rows = []
+          for line in open("out/spsc-pair-raw.txt"):
+              parts = line.strip().split(",")
+              if len(parts) == 9 and parts[2] != "sample":
+                  rows.append(parts)
+          with open("out/spsc-pair.csv", "w", newline="") as f:
+              w = csv.writer(f)
+              w.writerow(["index_padding", "round", "sample", "queue", "capacity",
+                          "items", "seconds", "items_per_second", "ordered"])
+              w.writerows(rows)
+          print("### SPSC vs MPMC on Apple Silicon (million items/s)\n")
+          print("| Queue | Index padding | Samples | Median | Range | Ordered |")
+          print("| --- | ---: | ---: | ---: | ---: | --- |")
           for q in ("spsc", "mpmc"):
-              v = sorted(float(r["items_per_second"]) / 1e6 for r in rows if r["queue"] == q)
-              ok = all(r["ordered"] == "yes" for r in rows if r["queue"] == q)
-              print(f"| {q} | {statistics.median(v):.1f} | {v[0]:.1f}-{v[-1]:.1f} | {'yes' if ok else 'NO'} |")
-          print("\nRaw CSV and machine details are in the spsc-pair-macos-arm64 artifact.")
+              for pad in ("128", "64"):
+                  sel = [r for r in rows if r[3] == q and r[0] == pad]
+                  v = sorted(float(r[7]) / 1e6 for r in sel)
+                  ok = all(r[8] == "yes" for r in sel)
+                  print(f"| {q} | {pad} | {len(v)} | {statistics.median(v):.1f} | "
+                        f"{v[0]:.1f}-{v[-1]:.1f} | {'yes' if ok else 'NO'} |")
+          print("\nThe MPMC ring does not use the SPSC padding; its rows show run-to-run noise.")
+          print("Raw CSV and machine details are in the spsc-pair-macos-arm64 artifact.")
           PY
       - name: Upload raw results
         if: always()
