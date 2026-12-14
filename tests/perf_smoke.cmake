@@ -10,6 +10,7 @@ execute_process(
     --warmup-sec 0
     --repetitions 1
     --items 10000
+    --latency-sec 0.05
     --json "${OUTPUT_JSON}"
   RESULT_VARIABLE result
   OUTPUT_VARIABLE stdout
