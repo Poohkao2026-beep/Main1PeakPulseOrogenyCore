@@ -12,6 +12,45 @@ python3 tools/codegen_check.py --self-test              # needs clang++ and g++-
 
 The `Memory model` workflow runs both on every pull request that touches `include/`. GenMC is pinned to v0.20.0 and built against LLVM 20; the workflow shows the exact steps and caches the build.
 
+## Walkthrough: why each order is there
+
+An `acquire` load that reads the value a `release` store wrote makes everything the storing thread did before the store visible to the loading thread after the load. Every non-relaxed order in the queues exists to create one such edge, and each edge protects one slot from being read and written at the same time.
+
+### SPSC (`spsc_ring_buffer.hpp`)
+
+Each side owns one index and only reads the other's, so two edges suffice, one in each direction.
+
+| Line | Order | Pairs with | Why it is needed | Why nothing stronger is |
+| --- | --- | --- | --- | --- |
+| `try_push`: `write_.load` | relaxed | nothing | Only the producer writes `write_`, so it always reads its own last value | |
+| `try_push`: `read_.load` | acquire | consumer's `read_.store` | The consumer's last read of a slot must finish before the producer reuses it | One edge per hand-back; no third thread observes the order |
+| `try_push`: `write_.store` | release | consumer's `write_.load` | The item's bytes must be visible before the index that announces them | Same |
+| `try_pop`: `read_.load` | relaxed | nothing | Only the consumer writes `read_` | |
+| `try_pop`: `write_.load` | acquire | producer's `write_.store` | The other half of the publish edge | Same |
+| `try_pop`: `read_.store` | release | producer's `read_.load` | The other half of the hand-back edge | Same |
+
+`seq_cst` would add a single total order over all four operations. Nothing here needs one: each index has one writer, and neither thread makes a decision from the relative order of two different indices. That is also why each SPSC call takes a bounded number of steps and needs no read-modify-write at all.
+
+### MPMC (`ring_buffer.hpp`)
+
+Several producers race for the same position, so a slot's ownership travels through its own sequence number rather than through the two position counters.
+
+- **Reservation, relaxed compare-and-swap.** `enqueue_position_` and `dequeue_position_` only hand out unique positions. Winning the CAS publishes nothing, because the slot's data is guarded by its sequence number, so the CAS needs no ordering.
+- **Producer reads the slot's sequence with acquire.** It pairs with the consumer's release when the slot was last freed, so the previous object's destruction finishes before the new one is built in the same bytes.
+- **Producer stores `position + 1` with release.** The constructed object becomes visible to the consumer that loads this value. The `mutation` check weakens exactly this store and requires ThreadSanitizer to report a race.
+- **Consumer reads the sequence with acquire and stores `position + Capacity` with release.** The two halves of the same two edges, in the other direction.
+
+**ABA.** Positions are `size_t` counters (64 bits on every platform CI builds) that are never reused, and a slot's sequence carries the lap number as well as the index. A stale position matches a slot only after the counter has wrapped, which takes 2^63 operations. That is why no tagged pointers or hazard pointers are needed.
+
+**Not lock-free.** A producer paused between winning the CAS and its release store leaves that slot unpublished, and consumers that reach it wait. See the README.
+
+### x86-64 and ARM64
+
+The C++ orders above are the contract. What they cost depends on the hardware, and `tools/codegen_check.py` checks the result:
+
+- **x86-64 (TSO)** never reorders a load with an earlier load or a store with an earlier store, so acquire loads and release stores compile to plain `mov`. The orders still matter: they stop the compiler from reordering, and they are what makes the code correct on ARM. Only the MPMC compare-and-swap costs a locked instruction.
+- **ARM64** reorders freely, so each acquire is an `ldar` (or `ldapr`) and each release an `stlr`. These are one-way barriers on single accesses, cheaper than the full `dmb` fence that `seq_cst` fences would need.
+
 ## What GenMC proves about the SPSC queue
 
 The harness, `tests/model_check/spsc_genmc.cpp`, includes the real header. One producer pushes numbered items, one consumer pops them and asserts each arrives whole and in order, and that the queue is empty at the end. The payload is a plain (non-atomic) 64-bit word, so an ordering bug shows up as GenMC's "non-atomic race": the consumer could read a slot the producer is still writing.
