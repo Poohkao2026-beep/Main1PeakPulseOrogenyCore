@@ -95,8 +95,12 @@ def apply_edits(text: str, edits: tuple[tuple[str, str], ...]) -> str:
 
 
 def outcome(output: str) -> str:
-    """Classify GenMC's output as 'verified', 'violation' or 'error'."""
+    """Classify GenMC's output as 'verified', 'vacuous', 'violation' or 'error'."""
     if "No errors were detected." in output:
+        # A run in which every execution was blocked checks nothing, so it
+        # must not count as a proof.
+        if not executions(output):
+            return "vacuous"
         return "verified"
     for line in output.splitlines():
         if line.startswith("Error:"):
