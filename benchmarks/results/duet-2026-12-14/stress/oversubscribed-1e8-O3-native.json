@@ -1,0 +1,1 @@
+{"ok":true,"runs":[{"mode":"mpmc","threads":8,"cpus":4,"ops":100000000,"seconds":54.964,"ok":true},{"mode":"spsc","threads":8,"cpus":4,"ops":100000000,"seconds":189.640,"ok":true}]}

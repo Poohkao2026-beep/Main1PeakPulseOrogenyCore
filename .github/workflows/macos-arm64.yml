@@ -100,6 +100,11 @@ jobs:
           clang++ -std=c++20 -O2 -Iinclude -Wall -Wextra -Wpedantic -Werror \
             tests/progress_contract/spsc.cpp -o out/spsc_contract
           ./out/spsc_contract
+      - name: Allocation guard and oversubscribed stress test
+        run: |
+          cmake -S tests/adversarial -B out/adversarial -DCMAKE_BUILD_TYPE=Release
+          cmake --build out/adversarial
+          ctest --test-dir out/adversarial --output-on-failure --no-tests=error
       - name: SPSC vs MPMC benchmark, three SPSC layouts
         # pad128: this header as shipped, with cached peer indices.
         # pad64: the same with x86-style 64-byte padding. uncached: the

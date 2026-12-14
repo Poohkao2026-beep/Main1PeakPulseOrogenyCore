@@ -23,6 +23,8 @@ It needs Python 3.9+, CMake 3.25+, a C++20 compiler and nothing else. CI runs th
 
 The last column's gaps are closed elsewhere: [memory-model.md](memory-model.md) uses the GenMC model checker to prove that each of the SPSC queue's four acquire and release orders is needed, and reads the assembly to show they compile to no fences on x86-64 and one acquire load and one release store per call on ARM64.
 
+Two more checks run in CI outside `verify.py`, from [`tests/adversarial`](../tests/adversarial): an **allocation guard**, a global `operator new` that stops the process if either queue allocates on push or pop once started (with a self-test build that allocates on purpose and must be stopped), and an **oversubscribed stress test** with twice as many threads as CPUs, which checks that every MPMC item arrives exactly once and in per-producer order, and that a watchdog never sees progress stop. The 10^8-item run is in the [VM audit report](../benchmarks/vm_audit_report.md).
+
 `python3 tools/verify.py list` prints the same table from the code, so it cannot drift from what runs.
 
 ## Why the mutation check exists

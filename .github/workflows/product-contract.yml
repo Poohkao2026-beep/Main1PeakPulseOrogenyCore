@@ -28,6 +28,22 @@ jobs:
         run: |
           cmake -S benchmarks/matched_load -B build/benchmark-ci -DCMAKE_BUILD_TYPE=Release
           cmake --build build/benchmark-ci --config Release
+      - name: Allocation guard and oversubscribed stress test
+        run: |
+          cmake -S tests/adversarial -B build/adversarial-ci -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/adversarial-ci --config Release
+          ctest --test-dir build/adversarial-ci -C Release --output-on-failure --no-tests=error
+      - name: Build the latency tool and run it briefly
+        run: |
+          cmake -S benchmarks/latency -B build/latency-ci -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/latency-ci --config Release
+          exe=build/latency-ci/peak_pulse_latency
+          [ -x "$exe" ] || exe=build/latency-ci/Release/peak_pulse_latency.exe
+          # A smoke run, not a measurement: shared runners are too noisy.
+          "$exe" --queue spsc --rate 100000 --seconds 1 --warmup-seconds 0 --wait yield --timer steady --alloc-guard abort --json build/latency-ci/smoke.json
+          "$exe" --queue mpmc --rate 0 --seconds 1 --warmup-seconds 0 --wait yield --alloc-guard abort --json build/latency-ci/smoke-mpmc.json
+          py=$(command -v python3 || command -v python)
+          "$py" -c "import json,sys; [sys.exit(f'{f}: not ok') for f in sys.argv[1:] if not json.load(open(f))['ok']]" build/latency-ci/smoke.json build/latency-ci/smoke-mpmc.json
       - name: Install and relocate the header-only SDK
         run: |
           workspace="${GITHUB_WORKSPACE//\\//}"
