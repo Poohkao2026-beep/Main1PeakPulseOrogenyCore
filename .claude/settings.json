@@ -1,0 +1,7 @@
+{
+  "enabledPlugins": {
+    "expo@claude-plugins-official": false,
+    "vercel@claude-plugins-official": false,
+    "frontend-design@claude-plugins-official": false
+  }
+}
