@@ -59,6 +59,9 @@
 #include <sys/utsname.h>
 #include <cerrno>
 #endif
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#endif
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
 #if defined(_MSC_VER)
 #include <intrin.h>
@@ -113,6 +116,16 @@ constexpr const char* kCompiler = __VERSION__;
 constexpr const char* kCompiler = "MSVC " PP_STR(_MSC_FULL_VER);
 #else
 constexpr const char* kCompiler = "unknown";
+#endif
+#if defined(PP_COMPILER_ID)
+constexpr const char* kCompilerId = PP_COMPILER_ID;
+#else
+constexpr const char* kCompilerId = "";
+#endif
+#if defined(PP_CXX_FLAGS)
+constexpr const char* kCxxFlags = PP_CXX_FLAGS;
+#else
+constexpr const char* kCxxFlags = "";
 #endif
 
 // ---------------------------------------------------------------- allocation guard
@@ -377,10 +390,78 @@ ThreadStats delta(const ThreadStats& a, const ThreadStats& b) {
 }
 
 // ---------------------------------------------------------------- the run
+constexpr std::size_t kCapacity = 1024;  // slots in either queue
+
 struct Item {
   std::uint64_t due = 0;   // timer ticks when the schedule wanted it sent
   std::uint64_t sent = 0;  // timer ticks when the producer actually pushed it
 };
+
+// The machine as the run saw it, so a result file names its own hardware
+// instead of relying on a README written later. Fields a platform does not
+// expose are left out rather than guessed.
+std::string machine_json() {
+  std::ostringstream m;
+  m << "{";
+  const char* sep = "";
+  auto field = [&](const char* key, const std::string& value) {
+    if (value.empty()) return;
+    m << sep << "\"" << key << "\": \"" << json_escape(value) << "\"";
+    sep = ", ";
+  };
+#if defined(__linux__)
+  std::ifstream cpuinfo("/proc/cpuinfo");
+  std::string line, model, microcode, flags;
+  while (std::getline(cpuinfo, line)) {
+    const auto colon = line.find(':');
+    if (colon == std::string::npos) continue;
+    std::string key = line.substr(0, colon);
+    key.erase(key.find_last_not_of(" \t") + 1);
+    const std::string value = colon + 2 <= line.size() ? line.substr(colon + 2) : "";
+    if (model.empty() && (key == "model name" || key == "Model")) model = value;
+    if (microcode.empty() && key == "microcode") microcode = value;
+    if (flags.empty() && (key == "flags" || key == "Features")) flags = " " + value + " ";
+    if (key == "processor" && value != "0") break;  // the first CPU is enough
+  }
+  field("cpu_model", model);
+  field("microcode", microcode);
+  field("hypervisor", flags.find(" hypervisor ") != std::string::npos ? "yes" : flags.empty() ? "" : "no");
+  for (int index = 0; index < 8; ++index) {
+    const std::string dir = "/sys/devices/system/cpu/cpu0/cache/index" + std::to_string(index) + "/";
+    const std::string level = read_first_line((dir + "level").c_str());
+    if (level.empty()) break;
+    const std::string type = read_first_line((dir + "type").c_str());
+    const std::string name = "l" + level + (type == "Data" ? "d" : type == "Instruction" ? "i" : "");
+    field(name.c_str(), read_first_line((dir + "size").c_str()));
+    if (type != "Instruction") {
+      field((name + "_shared_with").c_str(), read_first_line((dir + "shared_cpu_list").c_str()));
+    }
+  }
+  field("smt_active", read_first_line("/sys/devices/system/cpu/smt/active"));
+  field("intel_no_turbo", read_first_line("/sys/devices/system/cpu/intel_pstate/no_turbo"));
+#elif defined(__APPLE__)
+  auto sys_string = [](const char* name) {
+    char buf[256] = {};
+    std::size_t size = sizeof buf - 1;
+    return sysctlbyname(name, buf, &size, nullptr, 0) == 0 ? std::string(buf) : std::string();
+  };
+  auto sys_int = [](const char* name) {
+    std::int64_t value = 0;
+    std::size_t size = sizeof value;
+    return sysctlbyname(name, &value, &size, nullptr, 0) == 0 && value > 0
+               ? std::to_string(value) : std::string();
+  };
+  field("cpu_model", sys_string("machdep.cpu.brand_string"));
+  field("performance_cores", sys_int("hw.perflevel0.physicalcpu"));
+  field("efficiency_cores", sys_int("hw.perflevel1.physicalcpu"));
+  field("l1d_bytes", sys_int("hw.perflevel0.l1dcachesize"));
+  field("l2_bytes", sys_int("hw.perflevel0.l2cachesize"));
+  field("cache_line_bytes", sys_int("hw.cachelinesize"));
+#endif
+  m << sep << "\"payload_bytes\": " << sizeof(Item) << ", \"capacity\": " << kCapacity << "}";
+  return m.str();
+}
+
 
 struct Result {
   LatencyHistogram response;
@@ -551,8 +632,8 @@ int main(int argc, char** argv) {
   const double steady_cost = read_cost_ns([] { return steady_ns(); });
 
   // Everything the threads touch is allocated and written before they start.
-  using Spsc = peak_pulse::SpscRingBuffer<Item, 1024>;
-  using Mpmc = peak_pulse::MpmcRingBuffer<Item, 1024>;
+  using Spsc = peak_pulse::SpscRingBuffer<Item, kCapacity>;
+  using Mpmc = peak_pulse::MpmcRingBuffer<Item, kCapacity>;
   auto result = std::make_unique<Result>();
   std::unique_ptr<Spsc> spsc;
   std::unique_ptr<Mpmc> mpmc;
@@ -560,11 +641,11 @@ int main(int argc, char** argv) {
   } else if (o.queue == "spsc") {
     spsc = std::make_unique<Spsc>();
     Item scratch;
-    for (int i = 0; i < 1024; ++i) (void)spsc->try_push(Item{});
+    for (std::size_t i = 0; i < kCapacity; ++i) (void)spsc->try_push(Item{});
     while (spsc->try_pop(scratch)) {}
   } else {
     mpmc = std::make_unique<Mpmc>();
-    for (int i = 0; i < 1024; ++i) (void)mpmc->try_push(Item{});
+    for (std::size_t i = 0; i < kCapacity; ++i) (void)mpmc->try_push(Item{});
     while (mpmc->try_pop()) {}
   }
   result->response.record(0);  // touch the pages, then reset by replacing
@@ -615,7 +696,10 @@ int main(int argc, char** argv) {
       << "], \"spsc_cache_line\": " << peak_pulse::spsc_cache_line_size << "},\n";
   out << "  \"build\": {\"optimized\": " << (kOptimized ? "true" : "false")
       << ", \"ndebug\": " << (kNdebug ? "true" : "false") << ", \"sanitizers\": \""
-      << kSanitizers << "\", \"compiler\": \"" << json_escape(kCompiler) << "\"},\n";
+      << kSanitizers << "\", \"compiler\": \"" << json_escape(kCompiler)
+      << "\", \"compiler_id\": \"" << json_escape(kCompilerId) << "\", \"flags\": \""
+      << json_escape(kCxxFlags) << "\"},\n";
+  out << "  \"machine\": " << machine_json() << ",\n";
   out << "  \"environment\": {";
 #if defined(__linux__)
   utsname u{};
