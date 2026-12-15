@@ -78,11 +78,18 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(rules["dmb barriers"], 0)
 
     def test_self_test_mutants_match_the_header(self):
-        header = (codegen_check.ROOT / "include" / "peak_pulse" /
-                  "spsc_ring_buffer.hpp").read_text(encoding="utf-8")
-        for name, _, old, _ in codegen_check.SELF_TEST_MUTANTS:
+        for name, _, header_name, old, _ in codegen_check.SELF_TEST_MUTANTS:
+            header = (codegen_check.ROOT / "include" / "peak_pulse" /
+                      header_name).read_text(encoding="utf-8")
             with self.subTest(mutant=name):
                 self.assertEqual(header.count(old), 1)
+
+    def test_the_spin_hint_is_pause_or_yield_and_no_fence(self):
+        x86 = dict((d, n) for d, _, n in codegen_check.expectations("x86_64", "pp_spin_pause"))
+        arm = dict((d, n) for d, _, n in codegen_check.expectations("aarch64", "pp_spin_pause"))
+        self.assertEqual((x86["pause hints"], x86["mfence or xchg"]), (1, 0))
+        self.assertEqual((arm["yield hints"], arm["dmb barriers"]), (1, 0))
+        self.assertEqual(codegen_check.count(["rep nop"], codegen_check.X86_PAUSE), 1)
 
 
 if __name__ == "__main__":

@@ -91,6 +91,7 @@ struct Options final {
   std::size_t items{100'000};
   double duration_seconds{1.0};
   double warmup_seconds{0.25};
+  double latency_seconds{1.0};
   std::size_t repetitions{5};
   bool pin{false};
   std::string json_path;
@@ -115,7 +116,7 @@ struct Workload final {
 
 struct PerfItem final {
   std::uint64_t id;
-  std::int64_t pushed_at_ns;
+  std::int64_t due_at_ns;
 };
 
 static_assert(peak_pulse::NothrowMoveConstructible<PerfItem>);
@@ -231,7 +232,7 @@ void print_usage(std::ostream& output) {
       << "Usage: peak_pulse_perf [options]\n"
       << "  --scenario {spsc,mpsc,mpmc,all}  default: all\n"
       << "  --producers N --consumers N --capacity N --items N\n"
-      << "  --duration-sec S --warmup-sec S --repetitions R\n"
+      << "  --duration-sec S --warmup-sec S --latency-sec S --repetitions R\n"
       << "  --pin --json out.json --csv out.csv --seed N\n";
 }
 
@@ -283,6 +284,8 @@ template <typename Integer>
       if (!parse_double(value, options.duration_seconds)) return false;
     } else if (argument == "--warmup-sec") {
       if (!parse_double(value, options.warmup_seconds)) return false;
+    } else if (argument == "--latency-sec") {
+      if (!parse_double(value, options.latency_seconds)) return false;
     } else if (argument == "--repetitions") {
       if (!parse_integer(value, options.repetitions)) return false;
     } else if (argument == "--json") {
@@ -305,6 +308,7 @@ template <typename Integer>
   if (options.producers == 0 || options.consumers == 0 ||
       options.items == 0 || options.repetitions == 0 ||
       options.duration_seconds <= 0.0 || options.warmup_seconds < 0.0 ||
+      !(options.latency_seconds > 0.0) ||
       options.producers > 256 || options.consumers > 256 ||
       options.items > std::numeric_limits<std::size_t>::max() /
                           options.producers) {
@@ -541,21 +545,36 @@ template <typename Queue>
         if (interval > 0.0) {
           next_due += std::chrono::duration_cast<Clock::duration>(
               std::chrono::duration<double>(interval));
-          std::this_thread::sleep_until(next_due);
+          if (config.pin) {
+            // A pinned producer owns its core, so it sleeps only when the
+            // next item is far off and spins the rest of the way. Sleeping
+            // to the due time itself would add the kernel's timer slack
+            // (often 50 µs on Linux) to every item's latency.
+            constexpr auto spin_window = std::chrono::microseconds(200);
+            if (next_due - Clock::now() > spin_window) {
+              std::this_thread::sleep_until(next_due - spin_window);
+            }
+            peak_pulse::SpinBackoff spin;
+            while (Clock::now() < next_due) spin.pause();
+          } else {
+            std::this_thread::sleep_until(next_due);
+          }
         }
         const std::uint64_t id =
             timed_production
                 ? sequence.fetch_add(1, std::memory_order_relaxed)
                 : static_cast<std::uint64_t>(producer * config.items_each +
                                              local);
-        const auto intent = Clock::now();
-        const auto intent_ns =
-            config.offered_items_per_second > 0.0
+        // Latency counts from when the item was due, not from when the
+        // producer got round to sending it. Stamping the send time would hide
+        // every delay that held the producer back (coordinated omission).
+        const auto due_ns =
+            interval > 0.0
                 ? std::chrono::duration_cast<Nanoseconds>(
-                      intent.time_since_epoch())
+                      next_due.time_since_epoch())
                       .count()
                 : 0;
-        PerfItem item{id, intent_ns};
+        PerfItem item{id, due_ns};
         while (!queue.try_push(std::move(item))) {
           std::this_thread::yield();
         }
@@ -583,12 +602,12 @@ template <typename Queue>
               invalid.store(true, std::memory_order_relaxed);
             }
           }
-          if (item->pushed_at_ns != 0) {
+          if (item->due_at_ns != 0) {
             const auto now_ns = std::chrono::duration_cast<Nanoseconds>(
                                     Clock::now().time_since_epoch())
                                     .count();
             const auto latency = static_cast<std::uint64_t>(
-                std::max<std::int64_t>(0, now_ns - item->pushed_at_ns));
+                std::max<std::int64_t>(0, now_ns - item->due_at_ns));
             result.latency.record(latency);
           }
           checksum.fetch_xor(item->id, std::memory_order_relaxed);
@@ -744,10 +763,14 @@ decltype(auto) dispatch_capacity(std::size_t capacity, Function&& function) {
   constexpr std::array<double, 4> load_fractions{0.25, 0.50, 0.75, 0.90};
   constexpr std::array<double, 6> percentiles{0.50, 0.90, 0.99,
                                              0.999, 0.9999, 1.0};
-  const std::size_t latency_items_each =
-      std::max<std::size_t>(1000, options.items / 10);
   for (std::size_t index = 0; index < load_fractions.size(); ++index) {
     const double target = max_throughput * load_fractions[index];
+    // A fixed duration, not a fixed count, so that every load is watched
+    // long enough to meet the machine's rare stalls.
+    const std::size_t latency_items_each = std::max<std::size_t>(
+        1000, static_cast<std::size_t>(std::ceil(
+                  target / static_cast<double>(workload.producers) *
+                  options.latency_seconds)));
     record.offered_loads[index] = target;
     const std::size_t capacity = options.capacity;
     auto execute = [&]<std::size_t SelectedCapacity>() -> RunResult {
@@ -817,8 +840,8 @@ void write_json(const std::string& path, const std::vector<Record>& records,
          << options.producers << ",\"consumers\":" << options.consumers
          << ",\"capacity\":" << options.capacity
          << ",\"items_per_producer\":" << options.items
-         << ",\"latency_items_per_producer\":"
-         << std::max<std::size_t>(1000, options.items / 10)
+         << ",\"latency_sec\":" << options.latency_seconds
+         << ",\"latency_from\":\"due\""
          << ",\"duration_sec\":" << options.duration_seconds
          << ",\"warmup_sec\":" << options.warmup_seconds
          << ",\"repetitions\":" << options.repetitions

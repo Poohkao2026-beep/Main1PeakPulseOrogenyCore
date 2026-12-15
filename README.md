@@ -88,6 +88,8 @@ files, commands and caveats are in
 
 **Tail latency at 50% of measured throughput (open loop, p99, microseconds)**
 
+> These latencies were measured from when each item was sent, over about 10 ms per load, and so leave out the delays that held a producer back (coordinated omission). They understate the tail for both queues. The harness now measures from when each item was due, over a full second, and on the same kind of VM the ring's p99 at half load is about 0.8 ms; see [the methodology](docs/benchmarking.md) and the [December 2026 audit](benchmarks/vm_audit_report.md). The table is kept as measured until a full rerun replaces it.
+
 | Topology | PeakPulse MPMC ring | `std::mutex` + `std::deque` |
 | --- | ---: | ---: |
 | 1 producer, 1 consumer | **30.8** | 66.6 |

@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "environment": {
+    "compiler": "GCC 13.3.0",
+    "build_type": "Release",
+    "flags": "  -O3 -DNDEBUG  ",
+    "cpu_model": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logical_cores": 4,
+    "os": "Linux 6.18.44-fc-v1607",
+    "git_commit": "c2f0b9e",
+    "timestamp_utc": "2026-12-14T15:23:21Z",
+    "seed": 1
+  },
+  "configuration": {"scenario":"mpsc","producers":2,"consumers":1,"capacity":1024,"items_per_producer":100000,"latency_items_per_producer":10000,"duration_sec":1,"warmup_sec":0.5,"repetitions":3,"pinned":true},
+  "results": [
+    {"scenario":"mpsc","queue":"ring_buffer","producers":2,"consumers":1,"capacity":1024,"items_per_second_median":4868699.118938569,"speedup_vs_mutex":1.4695870356559362,"mean":4926507.9960314352,"stddev":198081.03483323252,"min":4718035.6352948453,"max":5192789.2338608922,"p95":5192789.2338608922,"median_ci95":[4718035.6352948453,5192789.2338608922],"repetitions":[4868699.118938569,5192789.2338608922,4718035.6352948453],"latency":[{"offered_items_per_second":1217174.7797346422,"p50_ns":867,"p90_ns":2079,"p99_ns":15423,"p99_9_ns":26751,"p99_99_ns":27135,"max_ns":27337},{"offered_items_per_second":2434349.5594692845,"p50_ns":791,"p90_ns":2671,"p99_ns":10623,"p99_9_ns":20479,"p99_99_ns":25855,"max_ns":31002},{"offered_items_per_second":3651524.3392039267,"p50_ns":919,"p90_ns":1879,"p99_ns":10111,"p99_9_ns":22911,"p99_99_ns":30591,"max_ns":33898},{"offered_items_per_second":4381829.2070447123,"p50_ns":935,"p90_ns":2511,"p99_ns":42751,"p99_9_ns":70143,"p99_99_ns":71167,"max_ns":108948}]},
+    {"scenario":"mpsc","queue":"mutex_deque","producers":2,"consumers":1,"capacity":1024,"items_per_second_median":3312970.9236754877,"speedup_vs_mutex":1,"mean":3502192.0568491854,"stddev":378804.86504341109,"min":3162767.8198301699,"max":4030837.4270418994,"p95":4030837.4270418994,"median_ci95":[3162767.8198301699,4030837.4270418994],"repetitions":[3312970.9236754877,4030837.4270418994,3162767.8198301699],"latency":[{"offered_items_per_second":828242.73091887194,"p50_ns":11647,"p90_ns":36863,"p99_ns":91647,"p99_9_ns":133119,"p99_99_ns":135167,"max_ns":136348},{"offered_items_per_second":1656485.4618377439,"p50_ns":24831,"p90_ns":65023,"p99_ns":105983,"p99_9_ns":143359,"p99_99_ns":143359,"max_ns":143284},{"offered_items_per_second":2484728.1927566156,"p50_ns":92671,"p90_ns":319487,"p99_ns":733183,"p99_9_ns":798719,"p99_99_ns":811007,"max_ns":808800},{"offered_items_per_second":2981673.8313079393,"p50_ns":101375,"p90_ns":372735,"p99_ns":493567,"p99_9_ns":573439,"p99_99_ns":573439,"max_ns":572693}]}
+  ]
+}

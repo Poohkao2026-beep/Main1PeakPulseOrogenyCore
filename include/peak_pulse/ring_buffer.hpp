@@ -11,7 +11,7 @@
 #include <type_traits>
 #include <utility>
 
-#if defined(_MSC_VER) && (defined(_M_IX86) || defined(_M_X64))
+#if defined(_MSC_VER) && (defined(_M_IX86) || defined(_M_X64) || defined(_M_ARM64))
 #include <intrin.h>
 #elif defined(__i386__) || defined(__x86_64__)
 #include <immintrin.h>
@@ -242,12 +242,20 @@ class MpmcRingBuffer final {
   alignas(cache_line_size) std::array<Slot, Capacity> slots_{};
 };
 
+// One spin-wait hint: x86 `pause`, ARM `yield`. Each tells the core that
+// the thread is spinning, which saves power and, on a core shared by two
+// hardware threads, gives the other one the pipeline. Neither enters the
+// kernel, unlike std::this_thread::yield.
 class SpinBackoff final {
  public:
   void pause() noexcept {
 #if (defined(_MSC_VER) && (defined(_M_IX86) || defined(_M_X64))) || \
     defined(__i386__) || defined(__x86_64__)
     _mm_pause();
+#elif defined(_MSC_VER) && defined(_M_ARM64)
+    __yield();
+#elif defined(__aarch64__) || defined(__arm__)
+    __asm__ __volatile__("yield" ::: "memory");
 #else
     std::atomic_signal_fence(std::memory_order_relaxed);
 #endif

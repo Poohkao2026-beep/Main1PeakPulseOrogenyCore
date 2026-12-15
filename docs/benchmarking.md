@@ -4,9 +4,37 @@
 `std::deque` baseline with the same producer/consumer topology and item
 validation. Throughput repetitions are calibrated to the requested duration;
 a separate warmup runs before each measured repetition.
-Latency samples use an open-loop producer schedule and record the time at
-push intent, so producer delays do not reset the schedule. The four offered
-rates are 25%, 50%, 75%, and 90% of the measured median throughput.
+Latency samples use an open-loop producer schedule, and each item's latency
+counts from the time it was **due** on that schedule, not from when the
+producer sent it. Stamping the send time, as this harness did before
+December 2026, hides every delay that held the producer back (coordinated
+omission): a stall of 2 ms delays hundreds of items, but each is stamped
+after the stall and looks fast. The four offered rates are 25%, 50%, 75%,
+and 90% of the measured median throughput, and each runs for `--latency-sec`
+seconds (default 1), long enough to meet the machine's rare stalls; it used to
+run a fixed tenth of `--items`, about 10 ms.
+
+With `--pin`, producers sleep only until 200 µs before an item is due and
+spin with `SpinBackoff` (`pause` on x86-64, `yield` on ARM64) the rest of the
+way, so the kernel's timer slack does not count against the queue. Unpinned
+producers sleep to the due time, and their latencies include that slack.
+
+The change raised the measured tails by one to two orders of magnitude on the
+same VM, because it now counts what was there all along. Before and after,
+`--scenario mpsc --producers 2 --consumers 1 --pin`, ring buffer at 50% load,
+medians of 5 interleaved runs ([raw](../benchmarks/results/duet-2026-12-14/gate/old-harness-co-fix/)):
+
+| Latency from | p50 | p99 | p99.9 | max |
+| --- | ---: | ---: | ---: | ---: |
+| Send time, about 10 ms window (before) | 3.0 µs | 28.9 µs | 43.0 µs | 47.4 µs |
+| Due time, 1 s window (now) | 0.8 µs | 811 µs | 2.46 ms | 3.44 ms |
+
+All four changes are significant (Mann-Whitney, p = 0.012 to 0.022). The p50
+fell because a pinned producer no longer oversleeps. In the same runs the
+`std::mutex` + `std::deque` baseline did not keep up at 50% of its own
+measured throughput: its median p50 grew to 189 ms, a backlog that the send-time stamp
+reported as 42 µs. Numbers recorded with the old stamp, including the
+13 December 2026 results in the README, understate the tail for both queues.
 
 The fixed-seed bootstrap resamples repetition medians to estimate a 95%
 confidence interval. Reported latency percentiles are upper bounds from a

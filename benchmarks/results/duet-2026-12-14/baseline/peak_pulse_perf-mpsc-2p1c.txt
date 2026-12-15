@@ -1,0 +1,12 @@
+PeakPulse performance harness (schema 1)
+Compiler: GCC 13.3.0
+Build: Release | CPU: Intel(R) Xeon(R) Processor @ 2.10GHz | cores: 4
+OS: Linux 6.18.44-fc-v1607 | git: c2f0b9e | seed: 1
+Scenario     Queue         Throughput (items/s, median)
+mpsc        ring_buffer    repetition 1: 4868699 items/s
+mpsc        ring_buffer    repetition 2: 5192789 items/s
+mpsc        ring_buffer    repetition 3: 4718036 items/s
+mpsc        mutex_deque    repetition 1: 3312971 items/s
+mpsc        mutex_deque    repetition 2: 4030837 items/s
+mpsc        mutex_deque    repetition 3: 3162768 items/s
+mpsc        ring_buffer   4868699 | mutex_deque 3312971 | speedup 1.470x

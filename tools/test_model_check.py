@@ -45,6 +45,11 @@ class OutputTests(unittest.TestCase):
         self.assertEqual(model_check.outcome(out), "violation")
         self.assertEqual(model_check.first_error(out), "Error: Non-atomic race!")
 
+    def test_a_run_with_every_execution_blocked_proves_nothing(self):
+        out = ("No errors were detected.\nNumber of complete executions explored: 0\n"
+               "Number of blocked executions seen: 1\n")
+        self.assertEqual(model_check.outcome(out), "vacuous")
+
     def test_compile_failure_is_neither(self):
         self.assertEqual(model_check.outcome("fatal error: 'x.hpp' file not found"), "error")
         self.assertIsNone(model_check.executions(""))

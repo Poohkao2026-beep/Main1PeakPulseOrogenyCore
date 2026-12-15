@@ -53,7 +53,12 @@ class SpscRingBuffer {
   [[nodiscard]] bool try_push(const T& value) noexcept {
     const auto write = write_.load(std::memory_order_relaxed);
     const auto next = advance(write);
-    if (next == read_.load(std::memory_order_acquire)) return false;
+    // The cached copy can only lag the consumer, so trusting it never
+    // overwrites a slot still in use. Refresh only when it says "full".
+    if (next == read_cache_) {
+      read_cache_ = read_.load(std::memory_order_acquire);
+      if (next == read_cache_) return false;
+    }
     slots_[write].emplace(value);
     write_.store(next, publish_order);
     return true;
@@ -62,7 +67,12 @@ class SpscRingBuffer {
   // Exactly one consumer may call try_pop. Failure leaves value unchanged.
   [[nodiscard]] bool try_pop(T& value) noexcept {
     const auto read = read_.load(std::memory_order_relaxed);
-    if (read == write_.load(std::memory_order_acquire)) return false;
+    // The cached copy can only lag the producer, so trusting it never reads
+    // an unpublished slot. Refresh only when it says "empty".
+    if (read == write_cache_) {
+      write_cache_ = write_.load(std::memory_order_acquire);
+      if (read == write_cache_) return false;
+    }
     value = static_cast<const T&>(*slots_[read]);
     read_.store(advance(read), std::memory_order_release);
     return true;
@@ -83,8 +93,10 @@ class SpscRingBuffer {
 
   // Written only by the producer.
   alignas(cache_line_size) std::atomic<std::size_t> write_{0};
+  std::size_t read_cache_{0};  // producer's last view of read_
   // Written only by the consumer.
   alignas(cache_line_size) std::atomic<std::size_t> read_{0};
+  std::size_t write_cache_{0};  // consumer's last view of write_
   // Not padded onto its own line: on the x86-64 test host that layout ran
   // about a fifth slower in spsc_pair, so it waits for a measured reason.
   std::array<std::optional<T>, slot_count> slots_{};

@@ -59,14 +59,14 @@ class Mutant:
 
 MUTANTS: tuple[Mutant, ...] = (
     Mutant("producer-acquire", "the producer's acquire load of read_",
-           "if (next == read_.load(std::memory_order_acquire)) return false;",
-           "if (next == read_.load(std::memory_order_relaxed)) return false;"),
+           "read_cache_ = read_.load(std::memory_order_acquire);",
+           "read_cache_ = read_.load(std::memory_order_relaxed);"),
     Mutant("producer-release", "the producer's release store of write_",
            "static constexpr auto publish_order = std::memory_order_release;",
            "static constexpr auto publish_order = std::memory_order_relaxed;"),
     Mutant("consumer-acquire", "the consumer's acquire load of write_",
-           "if (read == write_.load(std::memory_order_acquire)) return false;",
-           "if (read == write_.load(std::memory_order_relaxed)) return false;"),
+           "write_cache_ = write_.load(std::memory_order_acquire);",
+           "write_cache_ = write_.load(std::memory_order_relaxed);"),
     Mutant("consumer-release", "the consumer's release store of read_",
            "read_.store(advance(read), std::memory_order_release);",
            "read_.store(advance(read), std::memory_order_relaxed);"),
@@ -95,8 +95,12 @@ def apply_edits(text: str, edits: tuple[tuple[str, str], ...]) -> str:
 
 
 def outcome(output: str) -> str:
-    """Classify GenMC's output as 'verified', 'violation' or 'error'."""
+    """Classify GenMC's output as 'verified', 'vacuous', 'violation' or 'error'."""
     if "No errors were detected." in output:
+        # A run in which every execution was blocked checks nothing, so it
+        # must not count as a proof.
+        if not executions(output):
+            return "vacuous"
         return "verified"
     for line in output.splitlines():
         if line.startswith("Error:"):

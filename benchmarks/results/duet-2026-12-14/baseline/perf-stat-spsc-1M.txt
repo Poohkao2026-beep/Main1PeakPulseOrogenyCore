@@ -1,0 +1,30 @@
+# started on Mon Dec 14 15:27:20 2026
+
+
+ Performance counter stats for 'build/variants/base/lat --rate 1000000 --seconds 4 --cpus 2,3 --mlock':
+
+          10019.09 msec task-clock                       #    1.920 CPUs utilized             
+                20      context-switches                 #    1.996 /sec                      
+                 2      cpu-migrations                   #    0.200 /sec                      
+               169      page-faults                      #   16.868 /sec                      
+   <not supported>      cycles                                                                
+   <not supported>      instructions                                                          
+   <not supported>      branches                                                              
+   <not supported>      branch-misses                                                         
+   <not supported>      L1-dcache-loads                                                       
+   <not supported>      L1-dcache-load-misses                                                 
+   <not supported>      LLC-loads                                                             
+   <not supported>      LLC-load-misses                                                       
+   <not supported>      L1-icache-loads                                                       
+   <not supported>      L1-icache-load-misses                                                 
+   <not supported>      dTLB-loads                                                            
+   <not supported>      dTLB-load-misses                                                      
+   <not supported>      iTLB-loads                                                            
+   <not supported>      iTLB-load-misses                                                      
+
+       5.217733852 seconds time elapsed
+
+       9.893260000 seconds user
+       0.011974000 seconds sys
+
+
