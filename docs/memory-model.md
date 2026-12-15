@@ -10,7 +10,7 @@ python3 tools/model_check.py --genmc /path/to/genmc   # about 5 seconds once Gen
 python3 tools/codegen_check.py --self-test              # needs clang++ and g++-aarch64-linux-gnu
 ```
 
-The `Memory model` workflow runs both on every pull request that touches `include/`. GenMC is pinned to v0.20.0 and built against LLVM 20; the workflow shows the exact steps and caches the build.
+A committed run, unedited, is in [benchmarks/results/genmc-2026-12-15](../benchmarks/results/genmc-2026-12-15/). The `Memory model` workflow runs both on every pull request that touches `include/`. GenMC is pinned to v0.20.0 and built against LLVM 20; the workflow shows the exact steps and caches the build.
 
 ## Walkthrough: why each order is there
 
@@ -97,7 +97,7 @@ On x86-64, which is TSO, acquire and release cost nothing beyond stopping the co
 ## Limits
 
 - **Bounded, not general.** GenMC proves the harness at the sizes above, not for every capacity and item count. Small bounds catch real ordering bugs in practice, because they need only two threads and a couple of slots to show up, but this is still not a proof for all sizes.
-- **MPMC is not model-checked yet.** GenMC cannot compile `ring_buffer.hpp`: the header uses `<memory>` and `<thread>`, whose libstdc++ thread support clashes with GenMC's own `pthread.h`. MPMC stays covered by TSan, its mutation check and the assembly check. A GenMC harness for it would need a cut-down copy of the queue, which would prove the copy, not the shipped code.
+- **MPMC is not model-checked yet.** GenMC cannot compile `ring_buffer.hpp`: the header uses `<memory>` and `<thread>`, whose libstdc++ thread support clashes with GenMC's own `pthread.h`. MPMC stays covered by TSan, the assembly check, and [`tools/mutate_atomics.py`](verification.md#every-atomic-not-just-one), which weakens each of its five strong orders in turn and requires a test to fail. That run is how the untested copying push was found. A GenMC harness for it would need a cut-down copy of the queue, which would prove the copy, not the shipped code.
 - **GenMC's ARMv8 mode adds little here.** The shipped queue passes it, but in testing it did not catch any of the four mutants either, even though it catches a plain message-passing bug with atomic data. It seems not to report races on non-atomic payloads the way RC11 and IMM do. The ARM64 claim therefore rests on IMM, which compiles soundly to ARMv8, plus the assembly check, not on the ARMv8 run.
 - **The assembly is from these compilers and flags.** A different compiler or `-march` can change it. With `-march=armv8.3-a` or later, compilers may use `ldapr` for acquire loads, which the check accepts. Without `-march=armv8.1-a`, the ARM64 compare-and-swap is a call to `__aarch64_cas8_relax`, which picks an instruction at run time.
 - **On ARM64, `release` and `seq_cst` stores are both `stlr`.** The assembly cannot tell them apart, which is why the self-test's `seq_cst` mutant is checked on x86-64 and why the "nothing stronger than needed" claim also rests on reading the source.

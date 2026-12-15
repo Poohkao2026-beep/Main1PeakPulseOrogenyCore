@@ -1,0 +1,18 @@
+{
+  "tool": "peak_pulse_latency",
+  "label": "spsc-1M-pinned-spin-1",
+  "config": {"queue": "spsc", "rate": 1e+06, "seconds": 5, "warmup_seconds": 1, "wait": "spin", "timer": "tsc", "cpus": [2, 3], "spsc_cache_line": 64},
+  "build": {"optimized": true, "ndebug": true, "sanitizers": "", "compiler": "13.3.0", "compiler_id": "GNU", "flags": "-O3 -DNDEBUG"},
+  "machine": {"cpu_model": "Intel(R) Xeon(R) Processor @ 2.30GHz", "microcode": "0x1", "hypervisor": "yes", "l1d": "48K", "l1d_shared_with": "0", "l1i": "64K", "l2": "2048K", "l2_shared_with": "0", "l3": "516096K", "l3_shared_with": "0-3", "smt_active": "0", "payload_bytes": 16, "capacity": 1024},
+  "environment": {"kernel": "6.18.44-fc-v1782", "clocksource": "tsc", "thp": "always [madvise] never", "isolated_cpus": "", "governor_cpu0": "", "online_cpus": "0-3", "numa_nodes": "0", "producer_cpu_siblings": "2", "hardware_threads": 4, "mlock": "locked", "producer_pinned": true, "consumer_pinned": true},
+  "timer": {"serialized": true, "ns_per_tick": 0.434783, "tsc_read_ns": 21.303, "steady_clock_read_ns": 22.845},
+  "results": {
+    "response": {"count": 4999999, "p50_ns": 523, "p90_ns": 643, "p99_ns": 16191, "p99_9_ns": 811007, "p99_99_ns": 2023423, "max_ns": 2266370},
+    "service": {"count": 4999999, "p50_ns": 503, "p90_ns": 619, "p99_ns": 3679, "p99_9_ns": 585727, "p99_99_ns": 2023423, "max_ns": 2266349},
+    "items_per_second": 999934,
+    "produced": 6000000, "consumed": 6000000, "push_retries": 91864, "max_producer_lag_ns": 1241716, "order_ok": true, "hot_path_allocations": 0,
+    "producer_thread": {"voluntary_switches": 0, "involuntary_switches": 12, "minor_faults": 0, "major_faults": 0},
+    "consumer_thread": {"voluntary_switches": 0, "involuntary_switches": 8, "minor_faults": 0, "major_faults": 0}
+  },
+  "ok": true
+}

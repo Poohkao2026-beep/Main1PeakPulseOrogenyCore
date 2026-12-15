@@ -87,3 +87,84 @@ jobs:
             build/verify/report.json
             build/verify/*.log
           if-no-files-found: warn
+
+  # The same sanitizer and mutation checks on a weakly ordered CPU. x86-64 is
+  # TSO, so a missing acquire or release rarely misbehaves there; ARM64 lets the
+  # hardware reorder what the C++ model allows. ThreadSanitizer reports by
+  # happens-before on both, so a pass here also shows the tests and the
+  # runtime work on arm64 Linux, and the stress tests run against real
+  # reordering.
+  check-arm64:
+    name: ${{ matrix.check }} (${{ matrix.cxx }}, arm64)
+    needs: verifier-self-test
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { check: release, cxx: g++ }
+          - { check: tsan, cxx: g++ }
+          - { check: tsan, cxx: clang++ }
+          - { check: mutation, cxx: clang++ }
+          - { check: spsc-tsan, cxx: g++ }
+          # GCC, not the runner's Clang 18: Clang 18 to 20 at -O1 miss the planted
+          # SPSC race under TSan (docs/verification.md). Clang 21 on x86 still runs it.
+          - { check: spsc-mutation, cxx: g++ }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install Ninja and the Clang sanitizer runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          if [ "${{ matrix.cxx }}" = clang++ ]; then
+            major="$(clang++ -dumpversion | cut -d. -f1)"
+            sudo apt-get install -y "libclang-rt-${major}-dev" || echo "libclang-rt-${major}-dev not available; doctor will report it"
+          fi
+      - name: Allow the ThreadSanitizer memory layout
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Doctor
+        run: python3 tools/verify.py doctor --cxx ${{ matrix.cxx }}
+      - name: Verify
+        run: python3 tools/verify.py run ${{ matrix.check }} --cxx ${{ matrix.cxx }} --jobs 4
+      - name: Allocation guard and oversubscribed stress test
+        if: matrix.check == 'release'
+        run: |
+          cmake -S tests/adversarial -B build/adversarial -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/adversarial
+          ctest --test-dir build/adversarial --output-on-failure --no-tests=error
+      - name: Upload report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-${{ matrix.check }}-${{ matrix.cxx }}-arm64
+          path: |
+            build/verify/report.json
+            build/verify/*.log
+          if-no-files-found: warn
+
+  # Weakens every acquire and release in the queues, one at a time, and needs
+  # the ThreadSanitizer suites to fail for each. See docs/memory-model.md.
+  atomic-mutants:
+    needs: verifier-self-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Allow the ThreadSanitizer memory layout
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Every weakened order must be caught
+        run: python3 tools/mutate_atomics.py --cxx g++ --jobs 4
+      - name: Upload report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atomic-mutants
+          path: build/mutate/
+          if-no-files-found: warn
