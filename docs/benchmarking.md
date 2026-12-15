@@ -47,6 +47,31 @@ and verify the delivered count and XOR checksum. Timed warmups check aggregate
 counts and XOR without tracking each ID; matching aggregates cannot establish
 per-item uniqueness.
 
+## Every number with its setup
+
+`peak_pulse_latency` writes a `machine` block into each JSON result: CPU model,
+microcode, whether it runs under a hypervisor, each cache level's size and the
+CPUs that share it, whether SMT is on, the Intel turbo setting where Linux shows
+it (on macOS: the chip, its performance and efficiency core counts and cache
+sizes), and the payload size and queue capacity. The `build` block records the
+compiler, its version and the exact flags, next to the optimised, `NDEBUG` and
+sanitizer facts the latency gate checks.
+
+`tools/bench_report.py` turns a folder of results into its README:
+
+```sh
+python3 tools/bench_report.py benchmarks/results/<run>/*.json > benchmarks/results/<run>/README.md
+python3 tools/bench_report.py --series service benchmarks/results/<run>/*.json
+```
+
+The report prints the setup from the files themselves, the median across runs
+of p50, p90, p99, p99.9, p99.99 and max, the p99.99 in timer ticks, and every
+run on its own line with a link to its JSON. It refuses a failed run, a build
+the latency gate would refuse, and files from more than one machine or build,
+so a table cannot quietly mix a laptop with a server. The first folder made this
+way is [latency-linux-x86_64-2026-12-15](../benchmarks/results/latency-linux-x86_64-2026-12-15/),
+with notes on why its tails are long.
+
 ## Recommended collection procedure
 
 Use a Release build and keep the generated JSON, CSV, and environment
