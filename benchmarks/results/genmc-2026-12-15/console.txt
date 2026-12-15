@@ -1,0 +1,26 @@
+variant            model bound  expect    got        execs  detail
+shipped            rc11  1/4    verified  verified       1  
+shipped            imm   1/4    verified  verified       1  
+shipped            tso   1/4    verified  verified       1  
+shipped            arm8  1/4    verified  verified       1  
+shipped            rc11  2/4    verified  verified      12  
+shipped            imm   2/4    verified  verified      12  
+shipped            tso   2/4    verified  verified      12  
+shipped            arm8  2/4    verified  verified      12  
+shipped            rc11  3/5    verified  verified      51  
+shipped            imm   3/5    verified  verified      51  
+shipped            tso   3/5    verified  verified      51  
+shipped            arm8  3/5    verified  verified      51  
+producer-acquire   rc11  2/4    violation violation      -  Error: Non-atomic race!
+producer-acquire   imm   2/4    violation violation      -  Error: Non-atomic race!
+producer-release   rc11  2/4    violation violation      -  Error: Non-atomic race!
+producer-release   imm   2/4    violation violation      -  Error: Non-atomic race!
+consumer-acquire   rc11  2/4    violation violation      -  Error: Non-atomic race!
+consumer-acquire   imm   2/4    violation violation      -  Error: Non-atomic race!
+consumer-release   rc11  2/4    violation violation      -  Error: Non-atomic race!
+consumer-release   imm   2/4    violation violation      -  Error: Non-atomic race!
+PROVED (20/20 as expected)
+
+real	0m5.939s
+user	0m2.685s
+sys	0m0.550s
