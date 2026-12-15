@@ -108,7 +108,9 @@ jobs:
           - { check: tsan, cxx: clang++ }
           - { check: mutation, cxx: clang++ }
           - { check: spsc-tsan, cxx: g++ }
-          - { check: spsc-mutation, cxx: clang++ }
+          # GCC, not the runner's Clang 18: Clang 18 to 20 at -O1 miss the planted
+          # SPSC race under TSan (docs/verification.md). Clang 21 on x86 still runs it.
+          - { check: spsc-mutation, cxx: g++ }
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:

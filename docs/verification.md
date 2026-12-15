@@ -45,6 +45,8 @@ If a refactor weakens that test, the check fails with "Mutant survived" and the 
 
 `spsc-mutation` applies the same three conditions to the SPSC queue, which lives in its own CMake project under `tests/progress_contract`. It weakens the producer's publication of `write_` (`PEAK_PULSE_SPSC_MUTATE_WEAKEN_ORDER`), and `peak_pulse_spsc_contract` must be among the failures. Until this check existed, the main suite never exercised `SpscRingBuffer`, so nothing proved its TSan run could see a race.
 
+**Compiler blind spot.** With Clang 18 (the ARM64 runner's default) and Clang 20, the `spsc-mutation` mutant survives at `-O1`: ThreadSanitizer does not report the planted race once the queue is inlined. It does report it at `-O0`, with `-fno-inline`, with GCC 13, and with Clang 21 (the x86 runner's), so the test can see the bug and the gap is in what those Clang versions' TSan observes after inlining, not yet understood. The ARM64 job therefore runs `spsc-mutation` with GCC. The SPSC orders do not rest on TSan alone: GenMC proves each of them is needed ([memory-model.md](memory-model.md)).
+
 ## Every atomic, not just one
 
 The two mutation checks above each weaken one chosen order. `tools/mutate_atomics.py` weakens all of them, one at a time: each `acquire`, `release`, `acq_rel` and `seq_cst` in `ring_buffer.hpp` and `spsc_ring_buffer.hpp` (9 sites today) becomes `relaxed` on a copy of the tree, and the TSan builds of both test suites must fail. It skips comments and the existing mutation branches, and it stops with an error if a site no longer matches, rather than testing nothing.
