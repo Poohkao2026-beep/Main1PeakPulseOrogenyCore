@@ -39,6 +39,17 @@ SANITIZER_ENV = {
 }
 
 
+# Variables that load code into every process this script starts. A library
+# preloaded this way could replace malloc, the clock or the thread functions
+# under every test and benchmark, so verify refuses to run with one set.
+INJECTION_VARIABLES = ("LD_PRELOAD", "LD_AUDIT", "DYLD_INSERT_LIBRARIES")
+
+
+def injected(environ: dict[str, str]) -> list[str]:
+    """The code-injection variables that are set, and not empty, in environ."""
+    return [name for name in INJECTION_VARIABLES if environ.get(name)]
+
+
 def sanitizer_env(system: str | None = None) -> dict[str, str]:
     """SANITIZER_ENV, adjusted for the host platform.
 
@@ -270,6 +281,8 @@ def doctor(cxx: str | None) -> dict:
         problems.append("ctest not found. It ships with CMake; check your PATH.")
     if not tools["cxx"]:
         problems.append(f"C++ compiler {compiler!r} not found. Pass --cxx g++ or --cxx clang++.")
+    for name in injected(dict(os.environ)):
+        problems.append(f"{name} is set. verify refuses to run with it; unset it first.")
     sanitizers = {}
     if tools["cxx"] and platform.system() != "Windows":
         for name, flag in (("thread", "-fsanitize=thread"),
@@ -422,6 +435,10 @@ def main(argv: list[str] | None = None) -> int:
 
     checks = select(args.checks, args.all)
     out = args.out.resolve()
+    if not args.dry_run and (names := injected(dict(os.environ))):
+        print(f"refusing to run: {', '.join(names)} would load code into every check. "
+              "Unset it and run again.", file=sys.stderr)
+        return 2
     if args.dry_run:
         dry = {c.name: [" ".join(s) for s in plan(c, out, args.cxx, args.jobs)] for c in checks}
         print(json.dumps(dry, indent=2) if args.json else
