@@ -99,10 +99,14 @@ int main() {
       sum += out.value;
     }
 #if defined(PEAK_PULSE_ALLOC_GUARD_SELF_TEST)
-    // Deliberate allocation inside the armed window.
-    auto* leak = new std::uint64_t(sum);
+    // Deliberate allocation inside the armed window. A new-expression paired
+    // with delete may be removed by the compiler ([expr.new]), and Clang at
+    // -O2 does remove it, so the guard never saw it on macOS. A direct call to
+    // the global allocation function may not be removed.
+    void* raw = ::operator new(sizeof(std::uint64_t));
+    auto* leak = new (raw) std::uint64_t(sum);
     sum = *leak;
-    delete leak;
+    ::operator delete(raw);
 #endif
     spsc_sum.store(sum);
     finished.fetch_add(1);
