@@ -1,0 +1,101 @@
+name: Memory model
+
+# Two checks that the queues' atomics are both correct and no stronger than
+# needed. See docs/memory-model.md.
+#   model-check: GenMC explores every execution the C++, IMM, x86 and ARMv8
+#                models allow for a small SPSC program, and proves that each
+#                acquire and release is needed.
+#   codegen:     the hot paths compile to no fences on x86-64 and to one
+#                acquire load and one release store per SPSC call on ARM64.
+
+on:
+  push:
+    branches: [main]
+    paths: ['include/**', 'tests/model_check/**', 'tests/codegen/**',
+            'tools/model_check.py', 'tools/codegen_check.py', '.github/workflows/memory-model.yml']
+  pull_request:
+    paths: ['include/**', 'tests/model_check/**', 'tests/codegen/**',
+            'tools/model_check.py', 'tools/codegen_check.py', '.github/workflows/memory-model.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-model-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # GenMC v0.20.0. Bump both together, so the cache key changes with the commit.
+  GENMC_COMMIT: fab5bba7d9efaf76990227c2f59d62c11c7ea2a3
+  GENMC_PREFIX: /opt/genmc
+
+jobs:
+  model-check:
+    runs-on: ubuntu-latest
+    # A clean image: GenMC needs LLVM 19 to 22, and the runner's preinstalled
+    # LLVM 18 headers get in the way of building it.
+    container: ubuntu:24.04
+    timeout-minutes: 60
+    steps:
+      - name: Install LLVM 20 and the GenMC build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git python3 cmake make gcc-14 g++-14 \
+            llvm-20-dev clang-20 libclang-20-dev libffi-dev zlib1g-dev libedit-dev libzstd-dev
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Restore GenMC
+        id: genmc-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.GENMC_PREFIX }}
+          key: genmc-${{ env.GENMC_COMMIT }}-llvm20-ubuntu24.04
+      - name: Build GenMC
+        # Built in place and cached with its source: GenMC reads its C++ runtime
+        # headers (<atomic>, <thread>) from the source tree, and `cmake --install`
+        # copies only the .h files.
+        if: steps.genmc-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --filter=blob:none https://github.com/MPI-SWS/genmc.git "$GENMC_PREFIX"
+          git -C "$GENMC_PREFIX" checkout --detach "$GENMC_COMMIT"
+          cmake -S "$GENMC_PREFIX" -B "$GENMC_PREFIX/build" -DCMAKE_BUILD_TYPE=Release \
+            -DLLVM_DIR=/usr/lib/llvm-20/cmake \
+            -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14
+          cmake --build "$GENMC_PREFIX/build" -j"$(nproc)"
+          find "$GENMC_PREFIX/build" -name '*.o' -delete  # keep the cache small
+      - name: Prove the SPSC memory orders
+        run: python3 tools/model_check.py --genmc "$GENMC_PREFIX/build/bin/genmc"
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-check-report
+          path: build/model_check/report.json
+          if-no-files-found: warn
+
+  codegen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install the ARM64 cross compiler
+        # Also gives Clang the ARM64 C++ headers for --target=aarch64-linux-gnu.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-aarch64-linux-gnu
+      - name: Check the assembly, and that the check can fail
+        run: >
+          python3 tools/codegen_check.py --self-test
+          --require clang-x86_64 clang-aarch64 gcc-x86_64 gcc-aarch64
+      - name: Keep the assembly
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codegen-assembly
+          path: build/codegen/
+          if-no-files-found: warn

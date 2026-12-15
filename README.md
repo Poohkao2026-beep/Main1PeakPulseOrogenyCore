@@ -149,6 +149,8 @@ and see the [benchmark methodology](docs/benchmarking.md).
 - [ ] 3D structure-of-arrays grid and stress-propagation model with numerical validation
 - [ ] Worker pool, simulation loop, and graceful drain
 - [x] Sanitizer and mutation checks on every pull request, with GCC and Clang
+- [x] SPSC memory orders proved necessary with GenMC, and hot-path assembly checked on x86-64 and ARM64 ([memory model](docs/memory-model.md))
+- [ ] GenMC proof for the MPMC queue
 - [ ] Benchmark regression gate on a pinned, idle runner
 
 ## License

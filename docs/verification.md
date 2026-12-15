@@ -21,6 +21,8 @@ It needs Python 3.9+, CMake 3.25+, a C++20 compiler and nothing else. CI runs th
 | `spsc-tsan` | No data race in the SPSC contract tests (wrap-around, paused peers, 2.05 million threaded hand-offs) or the MPMC progress contract | Every interleaving |
 | `spsc-mutation` | The SPSC tests catch the producer publishing its write index without `release` | That the consumer's `release` of its read index is load-bearing under these tests |
 
+The last column's gaps are closed elsewhere: [memory-model.md](memory-model.md) uses the GenMC model checker to prove that each of the SPSC queue's four acquire and release orders is needed, and reads the assembly to show they compile to no fences on x86-64 and one acquire load and one release store per call on ARM64.
+
 `python3 tools/verify.py list` prints the same table from the code, so it cannot drift from what runs.
 
 ## Why the mutation check exists
