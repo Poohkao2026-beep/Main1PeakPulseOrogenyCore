@@ -15,7 +15,8 @@
 //   --cpus A,B   pin producer and consumer (pthread_setaffinity_np)
 //   --mlock      mlockall(MCL_CURRENT | MCL_FUTURE) after pre-faulting
 //   --wait       spin (pause instruction) or yield (sched_yield)
-//   --timer      tsc (rdtsc / cntvct_el0, calibrated) or steady (steady_clock)
+//   --timer      tsc (lfence; rdtsc; lfence or isb; cntvct_el0, calibrated)
+//                or steady (steady_clock)
 // --rate 0 drops the schedule and every timer read: the producer pushes back
 // to back and the run reports throughput only.
 // --queue none runs no queue: one pinned thread reads the timer in a loop and
@@ -24,6 +25,10 @@
 // The queue, both histograms and the item buffer are allocated and touched
 // before the run, and a global operator new counts any allocation while the
 // threads run; --alloc-guard abort turns one into an immediate abort.
+//
+// Every result records how the binary was built (optimised, NDEBUG,
+// sanitizers, compiler). tools/latency_gate.py refuses a run from a debug or
+// sanitized build, so such numbers cannot reach a before/after table.
 #include <peak_pulse/ring_buffer.hpp>
 #include <peak_pulse/spsc_ring_buffer.hpp>
 
@@ -61,6 +66,53 @@
 #include <x86intrin.h>
 #endif
 #define PP_X86 1
+#endif
+
+// What this binary was built with, recorded in every result so that
+// tools/latency_gate.py can refuse numbers from a debug or sanitized build.
+#if defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define PP_TSAN 1
+#endif
+#if __has_feature(address_sanitizer)
+#define PP_ASAN 1
+#endif
+#endif
+#if defined(__SANITIZE_THREAD__)
+#define PP_TSAN 1
+#endif
+#if defined(__SANITIZE_ADDRESS__)
+#define PP_ASAN 1
+#endif
+#if defined(__OPTIMIZE__)
+constexpr bool kOptimized = true;
+#elif defined(_MSC_VER) && !defined(_DEBUG)
+constexpr bool kOptimized = true;  // MSVC names no optimisation macro; _DEBUG marks Debug
+#else
+constexpr bool kOptimized = false;
+#endif
+#if defined(NDEBUG)
+constexpr bool kNdebug = true;
+#else
+constexpr bool kNdebug = false;
+#endif
+#if defined(PP_TSAN) && defined(PP_ASAN)
+constexpr const char* kSanitizers = "address,thread";
+#elif defined(PP_TSAN)
+constexpr const char* kSanitizers = "thread";
+#elif defined(PP_ASAN)
+constexpr const char* kSanitizers = "address";
+#else
+constexpr const char* kSanitizers = "";
+#endif
+#if defined(__VERSION__)
+constexpr const char* kCompiler = __VERSION__;
+#elif defined(_MSC_FULL_VER)
+#define PP_STR2(x) #x
+#define PP_STR(x) PP_STR2(x)
+constexpr const char* kCompiler = "MSVC " PP_STR(_MSC_FULL_VER);
+#else
+constexpr const char* kCompiler = "unknown";
 #endif
 
 // ---------------------------------------------------------------- allocation guard
@@ -105,9 +157,15 @@ inline std::uint64_t steady_ns() noexcept {
           .count());
 }
 
+// Serialized on both sides, as the ARM64 read is with isb: the fences stop
+// the CPU from moving the read before earlier work or later work before it,
+// so a timestamp brackets the push or pop it is meant to time.
 inline std::uint64_t raw_ticks() noexcept {
 #if defined(PP_X86)
-  return __rdtsc();
+  _mm_lfence();
+  const std::uint64_t value = __rdtsc();
+  _mm_lfence();
+  return value;
 #elif defined(__aarch64__)
   std::uint64_t value;
   asm volatile("isb; mrs %0, cntvct_el0" : "=r"(value) : : "memory");
@@ -555,6 +613,9 @@ int main(int argc, char** argv) {
       << "\", \"timer\": \"" << (o.timer == TimerKind::tsc ? "tsc" : "steady")
       << "\", \"cpus\": [" << o.producer_cpu << ", " << o.consumer_cpu
       << "], \"spsc_cache_line\": " << peak_pulse::spsc_cache_line_size << "},\n";
+  out << "  \"build\": {\"optimized\": " << (kOptimized ? "true" : "false")
+      << ", \"ndebug\": " << (kNdebug ? "true" : "false") << ", \"sanitizers\": \""
+      << kSanitizers << "\", \"compiler\": \"" << json_escape(kCompiler) << "\"},\n";
   out << "  \"environment\": {";
 #if defined(__linux__)
   utsname u{};
@@ -582,7 +643,7 @@ int main(int argc, char** argv) {
       << ", \"mlock\": \"" << json_escape(mlock_status) << "\", \"producer_pinned\": "
       << (r.producer_pinned ? "true" : "false")
       << ", \"consumer_pinned\": " << (r.consumer_pinned ? "true" : "false") << "},\n";
-  out << "  \"timer\": {\"ns_per_tick\": " << ns_per_tick << ", \"tsc_read_ns\": " << tsc_cost
+  out << "  \"timer\": {\"serialized\": true, \"ns_per_tick\": " << ns_per_tick << ", \"tsc_read_ns\": " << tsc_cost
       << ", \"steady_clock_read_ns\": " << steady_cost << "},\n";
   out << "  \"results\": {\n";
   if (o.queue == "none") {
