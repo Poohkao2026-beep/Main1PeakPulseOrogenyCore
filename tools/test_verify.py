@@ -146,5 +146,22 @@ class CliTests(unittest.TestCase):
         self.assertIn("--all", str(caught.exception))
 
 
+
+class InjectionTests(unittest.TestCase):
+    def test_preload_variables_are_found(self):
+        self.assertEqual(verify.injected({"LD_PRELOAD": "/tmp/fake.so", "PATH": "/bin"}),
+                         ["LD_PRELOAD"])
+        self.assertEqual(verify.injected({"DYLD_INSERT_LIBRARIES": "x", "LD_AUDIT": "y"}),
+                         ["LD_AUDIT", "DYLD_INSERT_LIBRARIES"])
+        self.assertEqual(verify.injected({"LD_PRELOAD": ""}), [])
+
+    def test_run_refuses_with_a_preload_set(self):
+        with mock.patch.dict(verify.os.environ, {"LD_PRELOAD": "/tmp/fake.so"}), \
+                mock.patch.object(verify, "run_check") as run_check, \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(verify.main(["run", "release"]), 2)
+        run_check.assert_not_called()
+        self.assertIn("LD_PRELOAD", err.getvalue())
+
 if __name__ == "__main__":
     unittest.main()

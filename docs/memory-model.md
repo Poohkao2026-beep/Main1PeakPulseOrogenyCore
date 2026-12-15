@@ -88,9 +88,11 @@ A run that ends with no complete execution, because every one was dropped, check
 | SPSC push, pop | Plain `mov` only: no `lock`, `mfence` or `xchg` | One `ldar` (acquire load) and one `stlr` (release store), no `dmb` |
 | MPMC push, pop | One `lock cmpxchg` (the slot claim), no `mfence` or `xchg` | One `ldar`, one `stlr` and one compare-and-swap with no ordering of its own, no `dmb` |
 
+No push, pop or spin may call out of the function: a `call`, `bl` or tail call is where an allocation, a lock or a system call would show, so the check counts them and expects none. The one allowed call is GCC's ARM64 helper for the relaxed compare-and-swap, below.
+
 On x86-64, which is TSO, acquire and release cost nothing beyond stopping the compiler reordering, so "no fence" is the floor. On ARM64, one acquire and one release per call is the floor that GenMC's mutants show is needed. The MPMC compare-and-swap only claims a position; the slot's sequence number carries the ordering, so the claim can be relaxed.
 
-`--self-test` proves the check can fail. It makes the producer's publish `seq_cst` (caught on x86-64, where the store becomes `xchg`) and `relaxed` (caught on ARM64, where the `stlr` disappears).
+`--self-test` proves the check can fail. It makes the producer's publish `seq_cst` (caught on x86-64, where the store becomes `xchg`) and `relaxed` (caught on ARM64, where the `stlr` disappears), puts a function call inside SPSC push (caught on x86-64), and removes ARM's `yield` from the spin (caught on ARM64).
 
 ## Limits
 

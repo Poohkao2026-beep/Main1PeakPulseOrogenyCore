@@ -77,6 +77,22 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(rules["relaxed compare-and-swaps"], 1)
         self.assertEqual(rules["dmb barriers"], 0)
 
+    def test_calls_out_of_a_hot_path_are_counted(self):
+        x86 = ["callq\tmalloc@PLT", "call\tpthread_mutex_lock", "jmp\tfree@PLT",
+               "jmp\t.LBB0_3", "jne\t.LBB0_1"]
+        self.assertEqual(codegen_check.count(x86, codegen_check.X86_CALL), 3)
+        arm = ["bl\tmalloc", "b\tfree", "bl\t__aarch64_cas8_relax", "b\t.L3",
+               "b.ne\t.L2", "bl\t__aarch64_ldadd8_acq_rel"]
+        self.assertEqual(codegen_check.count(arm, codegen_check.ARM_CALL), 3)
+
+    def test_every_hot_path_forbids_calls(self):
+        for arch in ("x86_64", "aarch64"):
+            for function in codegen_check.FUNCTIONS:
+                rules = {pattern: expected for _, pattern, expected
+                         in codegen_check.expectations(arch, function)}
+                call = codegen_check.X86_CALL if arch == "x86_64" else codegen_check.ARM_CALL
+                self.assertEqual(rules.get(call), 0, (arch, function))
+
     def test_self_test_mutants_match_the_header(self):
         for name, _, header_name, old, _ in codegen_check.SELF_TEST_MUTANTS:
             header = (codegen_check.ROOT / "include" / "peak_pulse" /

@@ -27,10 +27,15 @@ Counts are of instructions in the code, not executed per call: a load inside
 a retry loop counts once. Assembly is kept in build/codegen/ for reading, and
 the results go to build/codegen/report.json.
 
---self-test edits a copy of the headers in three ways and checks that each
+No hot path may call out: a call or tail call is where an allocation, a lock
+or a system call would show. The one exception is GCC's ARM64 helper for the
+relaxed compare-and-swap.
+
+--self-test edits a copy of the headers in four ways and checks that each
 edit is caught: a seq_cst publish (caught on x86-64, where it becomes xchg),
-a relaxed publish (caught on ARM64, where the stlr disappears) and a spin
-wait without ARM's yield hint (caught on ARM64).
+a relaxed publish (caught on ARM64, where the stlr disappears), a function
+call inside SPSC push (caught on x86-64) and a spin wait without ARM's yield
+hint (caught on ARM64).
 
 Standard library only.
 """
@@ -106,6 +111,10 @@ ARM_BARRIER = r"dmb\b"
 ARM_RELAXED_CAS = r"(cas\s|bl\s+__aarch64_cas\d+_relax\b)"
 X86_PAUSE = r"(pause|rep nop)\b"  # GCC spells pause as rep nop, the same bytes
 ARM_YIELD = r"yield\b"
+# Any call or tail call out of a hot path: an allocation, a lock, a syscall or
+# any library function. Local branches go to .L labels, so they do not match.
+X86_CALL = r"(call\w*\s|jmp\s+[A-Za-z_])"
+ARM_CALL = r"(bl\s+(?!__aarch64_cas\d+_relax\b)|b\s+[A-Za-z_])"
 ARM_ORDERED_RMW = r"(casa|casl|casal|ldaxr|stlxr|swpa|swpl|ldadda|ldaddl)\w*\s|bl\s+__aarch64_\w+_(acq|rel|acq_rel)\b"
 
 
@@ -114,13 +123,17 @@ def expectations(arch: str, function: str) -> list[tuple[str, str, int]]:
     if function == "pp_spin_pause":
         # The spin-wait hint, not a fence: x86 pause, ARM yield.
         if arch == "x86_64":
-            return [("pause hints", X86_PAUSE, 1), ("mfence or xchg", X86_FENCE, 0)]
-        return [("yield hints", ARM_YIELD, 1), ("dmb barriers", ARM_BARRIER, 0)]
+            return [("pause hints", X86_PAUSE, 1), ("mfence or xchg", X86_FENCE, 0),
+                    ("calls", X86_CALL, 0)]
+        return [("yield hints", ARM_YIELD, 1), ("dmb barriers", ARM_BARRIER, 0),
+                ("calls", ARM_CALL, 0)]
     spsc = "spsc" in function
     if arch == "x86_64":
         return [("locked instructions", X86_LOCKED, 0 if spsc else 1),
-                ("mfence or xchg", X86_FENCE, 0)]
-    rules = [("acquire loads", ARM_ACQ_LOAD, 1),
+                ("mfence or xchg", X86_FENCE, 0),
+                ("calls", X86_CALL, 0)]
+    rules = [("calls other than the relaxed compare-and-swap helper", ARM_CALL, 0),
+             ("acquire loads", ARM_ACQ_LOAD, 1),
              ("release stores", ARM_REL_STORE, 1),
              ("dmb barriers", ARM_BARRIER, 0),
              ("ordered read-modify-writes", ARM_ORDERED_RMW, 0)]
@@ -162,6 +175,11 @@ SELF_TEST_MUTANTS = (
     ("relaxed publish", "aarch64", "spsc_ring_buffer.hpp",
      "static constexpr auto publish_order = std::memory_order_release;",
      "static constexpr auto publish_order = std::memory_order_relaxed;"),
+    # A function call inside push stands for an allocation, a lock or any
+    # other library call creeping into the hot path.
+    ("call in SPSC push", "x86_64", "spsc_ring_buffer.hpp",
+     "slots_[write].emplace(value);",
+     "slots_[write].emplace(value); { void pp_codegen_probe() noexcept; pp_codegen_probe(); }"),
     ("no ARM spin hint", "aarch64", "ring_buffer.hpp",
      '__asm__ __volatile__("yield" ::: "memory");',
      "std::atomic_signal_fence(std::memory_order_relaxed);"),

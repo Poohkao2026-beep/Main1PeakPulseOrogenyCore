@@ -9,7 +9,9 @@
 Each side is LABEL=COMMAND. Runs alternate A, B, A, B so that drift in the
 machine (other tenants, thermal state) lands on both sides equally. Every run
 must report "ok": true (no lost or reordered items, no hot-path allocation), or
-the gate fails.
+the gate fails. Every run must also come from an optimised build with NDEBUG
+and no sanitizer, as its "build" block records, or the gate refuses it: a
+debug or sanitized build is slow in ways that say nothing about the queue.
 
 For each percentile the gate reports the median across runs for each side, a
 95% bootstrap interval for the difference of medians (B - A), and a two-sided
@@ -41,6 +43,21 @@ PERCENTILES = ("p50_ns", "p90_ns", "p99_ns", "p99_9_ns", "p99_99_ns", "max_ns")
 ALPHA = 0.05
 BOOTSTRAP_SAMPLES = 10_000
 SEED = 20261214
+
+
+def build_problem(run: dict) -> str | None:
+    """Why a run's numbers can't be used, or None if its build is fit to gate."""
+    build = run.get("build")
+    if not isinstance(build, dict):
+        return "no build block: rebuild peak_pulse_latency from this tree"
+    problems = []
+    if build.get("optimized") is not True:
+        problems.append("not optimised")
+    if build.get("ndebug") is not True:
+        problems.append("built without NDEBUG")
+    if build.get("sanitizers"):
+        problems.append(f"built with sanitizer {build['sanitizers']}")
+    return ", ".join(problems) or None
 
 
 def mann_whitney_p(a: list[float], b: list[float]) -> float:
@@ -170,6 +187,8 @@ def main(argv: list[str] | None = None) -> int:
             run = json.loads(path.read_text()) if path.exists() else {"ok": False}
             if proc.returncode != 0 or not run.get("ok"):
                 failures.append(f"{label} run {i}: exit {proc.returncode}, {proc.stderr.strip()[:200]}")
+            elif problem := build_problem(run):
+                failures.append(f"{label} run {i}: {problem}")
             runs[label].append(run)
             if not run.get("results"):
                 print(f"{label:>10} run {i + 1:2}/{args.runs}: no result", flush=True)
@@ -181,7 +200,8 @@ def main(argv: list[str] | None = None) -> int:
                       f"{args.series} p50 {fmt_ns(run['results'][args.series]['p50_ns'])}, "
                       f"p99.9 {fmt_ns(run['results'][args.series]['p99_9_ns'])}", flush=True)
     if failures:
-        print("GATE FAILED: a run lost, reordered or allocated", *failures, sep="\n  ")
+        print("GATE FAILED: a run lost, reordered or allocated, or came from an unfit build",
+              *failures, sep="\n  ")
         return 1
     table = compare(runs[label_a], runs[label_b], args.series)
     headline = table[args.metric]["verdict"]

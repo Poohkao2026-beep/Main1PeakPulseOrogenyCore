@@ -14,6 +14,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Builder commits may not change the checks, Verifier commits may not change
+  # the queue, and no AI-written commit may change the owner's reserved paths.
+  roles:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check each commit kept to its role
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 tools/role_check.py --base "$BASE_SHA" --head "$HEAD_SHA"
+
   verifier-self-test:
     runs-on: ubuntu-latest
     timeout-minutes: 5

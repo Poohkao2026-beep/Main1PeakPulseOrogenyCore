@@ -27,6 +27,8 @@ Two more checks run in CI outside `verify.py`, from [`tests/adversarial`](../tes
 
 `python3 tools/verify.py list` prints the same table from the code, so it cannot drift from what runs.
 
+What stops someone, or an agent, from changing a check to get a pass is in [tamper-resistance.md](tamper-resistance.md): the role check, the build check on benchmark numbers, the refusal to run with a preloaded library, and one setting only the repository's owner can turn on.
+
 ## Why the mutation check exists
 
 A green TSan run says no race was seen. It does not say the tests could see one. The `mutation` check builds the queue with slot publication weakened from `memory_order_release` to `memory_order_relaxed` (`PEAK_PULSE_MUTATE_WEAKEN_ORDER`) and requires the suite to fail.

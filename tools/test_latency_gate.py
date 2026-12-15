@@ -53,6 +53,24 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(gate.bootstrap_median_diff(a, b), gate.bootstrap_median_diff(a, b))
 
 
+class BuildTests(unittest.TestCase):
+    RELEASE = {"optimized": True, "ndebug": True, "sanitizers": "", "compiler": "13.3.0"}
+
+    def test_release_build_is_fit(self):
+        self.assertIsNone(gate.build_problem({"build": self.RELEASE}))
+
+    def test_debug_and_sanitized_builds_are_refused(self):
+        debug = dict(self.RELEASE, optimized=False, ndebug=False)
+        self.assertEqual(gate.build_problem({"build": debug}),
+                         "not optimised, built without NDEBUG")
+        tsan = dict(self.RELEASE, sanitizers="thread")
+        self.assertIn("sanitizer thread", gate.build_problem({"build": tsan}))
+
+    def test_a_run_without_a_build_block_is_refused(self):
+        self.assertIn("rebuild", gate.build_problem({}))
+        self.assertIn("rebuild", gate.build_problem({"build": "Release"}))
+
+
 class ParseTests(unittest.TestCase):
     def test_side(self):
         self.assertEqual(gate.parse_side("main=./x --cpus 2,3"), ("main", ["./x", "--cpus", "2,3"]))
