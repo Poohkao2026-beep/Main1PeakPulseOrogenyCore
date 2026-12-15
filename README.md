@@ -69,12 +69,24 @@ real-time deadlines.
 
 ## Measured results
 
-One full run on 13 December 2026: commit `e4f2b55`, GCC 13.3 `-O3`, Linux,
-4-vCPU Intel Xeon @ 2.30 GHz cloud VM, workers pinned, 30 repetitions of 2
-seconds each with a 1-second warmup. Every repetition validated delivery
-(counts, XOR checksum, and per-ID uniqueness for fixed-count runs). Raw
-files, commands and caveats are in
+One full run on 13 December 2026 at commit `e4f2b55`. Every repetition
+validated delivery (counts, XOR checksum, and per-ID uniqueness for
+fixed-count runs). Raw files, commands and caveats are in
 [`benchmarks/results/linux-x86_64-2026-12-13`](benchmarks/results/linux-x86_64-2026-12-13/README.md).
+
+| Setup | MPMC vs mutex tables | SPSC vs MPMC table |
+| --- | --- | --- |
+| Machine | Intel Xeon @ 2.30 GHz, 4 vCPUs, KVM guest on a shared cloud host, Linux 6.18 | Same |
+| Compiler and flags | GCC 13.3.0, `release` preset: `-O3 -DNDEBUG`, LTO on, no `-march` | GCC 13.3.0, CMake `Release`: `-O3 -DNDEBUG`, no LTO, no `-march` |
+| Program | `peak_pulse_perf --scenario all` | `peak_pulse_spsc_pair` |
+| Payload | 16-byte item: 64-bit ID and 64-bit send time | `std::uint64_t` (8 bytes) |
+| Capacity | 1,024 slots | 1,024 slots |
+| Threads | The topologies in each table, up to 2 producers and 2 consumers; pinned with `--pin` | 1 producer, 1 consumer; not pinned |
+| Waiting on full or empty | `std::this_thread::yield()` | `std::this_thread::yield()` |
+| Repetitions | 30 runs of 2 s, each after a 1 s warmup | 7 alternating SPSC/MPMC pairs of 10 million items |
+
+Runs with more threads than vCPUs were not measured, because they would
+time the scheduler rather than the queue.
 
 **Throughput, median of 30 runs (million items/s, 95% bootstrap CI)**
 
