@@ -1,3 +1,5 @@
+<p align="center"><img src=".github/brand/banner.png" alt="PeakPulse Core: bounded C++20 queues for passing messages between threads" width="100%"></p>
+
 # PeakPulse Orogeny Core
 
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
