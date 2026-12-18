@@ -49,6 +49,9 @@ A green run therefore shows the tests can catch the bug they were written
 for, not only that they pass. See [verification](docs/verification.md) for
 what each check proves and what it does not.
 
+Coding agents work inside a locked contract: they write tests, tools and
+docs, never the queue code. See [working with coding agents](docs/agent-contract.md).
+
 Sanitizer support depends on the compiler and platform. TSan is not available
 with MSVC; use a supported Linux toolchain. See the
 [Actions results](https://github.com/Poohkao2026-beep/Main1PeakPulseOrogenyCore/actions) for checks on specific commits, and the
