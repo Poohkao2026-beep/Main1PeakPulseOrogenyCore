@@ -1,0 +1,56 @@
+name: Verify tiny-ring MPMC lifetime
+
+on:
+  pull_request:
+    paths:
+      - tests/adversarial/mpmc_tiny_capacity_lifetime.cpp
+      - .github/workflows/mpmc-tiny-ring-verifier.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install the standard verifier prerequisites
+        run: |
+          sudo apt-get update
+          major="$(clang++ -dumpversion | cut -d. -f1)"
+          sudo apt-get install -y ninja-build "libclang-rt-${major}-dev"
+          sudo sysctl vm.mmap_rnd_bits=28
+      - name: Verify optimized and sanitized standalone harness
+        run: |
+          set -eu
+          src=tests/adversarial/mpmc_tiny_capacity_lifetime.cpp
+          flags=(-std=c++20 -pthread -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wold-style-cast -Werror -Iinclude)
+          g++ "${flags[@]}" -O2 "$src" -o "$RUNNER_TEMP/peakpulse-tiny"
+          timeout 45s "$RUNNER_TEMP/peakpulse-tiny"
+          g++ "${flags[@]}" -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined "$src" -o "$RUNNER_TEMP/peakpulse-tiny-asan"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 timeout 45s "$RUNNER_TEMP/peakpulse-tiny-asan"
+          g++ "${flags[@]}" -O1 -g -fno-omit-frame-pointer -fsanitize=thread "$src" -o "$RUNNER_TEMP/peakpulse-tiny-tsan"
+          TSAN_OPTIONS=halt_on_error=1 timeout 45s "$RUNNER_TEMP/peakpulse-tiny-tsan"
+      - name: Run the full repository verifier
+        run: |
+          python3 tools/verify.py run --all --cxx clang++ --jobs 4
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("build/verify/report.json").read_text())
+          assert report.get("ok") is True, report.get("ok")
+          print("Full verifier report: ok=true")
+          PY
+      - name: Retain verifier report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiny-ring-full-verifier
+          path: |
+            build/verify/report.json
+            build/verify/*.log
+          if-no-files-found: warn
