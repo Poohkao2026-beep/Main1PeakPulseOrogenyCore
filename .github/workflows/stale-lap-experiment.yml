@@ -1,0 +1,44 @@
+name: Stale-lap experiment
+
+# Runs tests/experiments/stale_lap on arm64, where stores may be reordered.
+on:
+  push:
+    branches: [verifier/stale-lap-experiment]
+    paths: ['tests/experiments/stale_lap/**', '.github/workflows/stale-lap-experiment.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: ${{ matrix.os }} ${{ matrix.cxx }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04-arm, cxx: g++ }
+          - { os: ubuntu-24.04-arm, cxx: clang++ }
+          - { os: macos-latest, cxx: clang++ }
+          - { os: ubuntu-latest, cxx: g++ }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Machine
+        run: |
+          uname -a
+          (lscpu 2>/dev/null || sysctl -n machdep.cpu.brand_string hw.ncpu hw.cachelinesize) | head -20
+      - name: Run 10 x 20,000,000 messages per build
+        run: tests/experiments/stale_lap/run.sh include 10 20000000 ${{ matrix.cxx }} | tee result.txt
+      - name: ThreadSanitizer, 200,000 messages per build
+        if: runner.os == 'Linux' && matrix.cxx == 'g++'
+        run: |
+          for m in "" -DPEAK_PULSE_SPSC_MUTATE_WEAKEN_ORDER; do
+            g++ -std=c++20 -O1 -g -fsanitize=thread -pthread -Iinclude $m tests/experiments/stale_lap/stale_lap.cpp -o t
+            setarch "$(uname -m)" -R ./t 200000 > out.txt 2> log.txt || true
+            echo "tsan ${m:-release}: $(grep -c 'WARNING: ThreadSanitizer' log.txt || true) warning(s); $(cat out.txt)"
+          done | tee -a result.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stale-lap-${{ matrix.os }}-${{ matrix.cxx }}
+          path: result.txt
