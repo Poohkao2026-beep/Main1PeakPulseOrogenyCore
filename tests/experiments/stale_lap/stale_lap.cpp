@@ -8,7 +8,10 @@
 //   correct      seq == expected
 //   lap_old      all four words agree and seq == expected - 17*k (k >= 1)
 //   unwritten    all four words are zero (slot never written)
-//   mixed        the four words disagree (parts of two different messages)
+//   mixed        the four words disagree (parts of two different messages);
+//                mixed_new_old counts those whose every word belongs either to
+//                the expected message or to the one 17 positions earlier, and
+//                mask<bits> says which words were new (bit i = word i)
 //   other        anything else
 #include <peak_pulse/spsc_ring_buffer.hpp>
 
@@ -44,6 +47,8 @@ int main(int argc, char** argv) {
   });
   std::uint64_t correct = 0, lap_old = 0, unwritten = 0, mixed = 0, other = 0;
   std::map<std::uint64_t, std::uint64_t> laps;  // k -> count, for lap_old
+  std::uint64_t mixed_new_old = 0;
+  std::map<unsigned, std::uint64_t> masks;  // which words were new, for mixed_new_old
   std::array<std::uint64_t, 4> first_examples{};  // expected seq of first few wrong
   std::array<std::uint64_t, 4> first_got{};
   int nex = 0;
@@ -55,7 +60,18 @@ int main(int argc, char** argv) {
     if (ok && s == e) { ++correct; continue; }
     if (m.w[0] == 0 && m.w[1] == 0 && m.w[2] == 0 && m.w[3] == 0) ++unwritten;
     else if (ok && s < e && (e - s) % kSlots == 0) { ++lap_old; ++laps[(e - s) / kSlots]; }
-    else if (!ok) ++mixed;
+    else if (!ok) {
+      ++mixed;
+      const Msg cur = make(e);
+      const Msg old = e > kSlots ? make(e - kSlots) : Msg{{0, 0, 0, 0}};
+      unsigned mask = 0;
+      bool split = true;
+      for (int i = 0; i < 4; ++i) {
+        if (m.w[i] == cur.w[i]) mask |= 1u << i;
+        else if (m.w[i] != old.w[i]) split = false;
+      }
+      if (split) { ++mixed_new_old; ++masks[mask]; }
+    }
     else ++other;
     if (nex < 4) { first_examples[nex] = e; first_got[nex] = m.w[0]; ++nex; }
   }
@@ -65,6 +81,8 @@ int main(int argc, char** argv) {
               (unsigned long long)(n - correct), (unsigned long long)lap_old,
               (unsigned long long)unwritten, (unsigned long long)mixed, (unsigned long long)other);
   for (auto [k, c] : laps) std::printf(" laps%llu=%llu", (unsigned long long)k, (unsigned long long)c);
+  std::printf(" mixed_new_old=%llu", (unsigned long long)mixed_new_old);
+  for (auto [k, c] : masks) std::printf(" mask%u%u%u%u=%llu", k & 1, (k >> 1) & 1, (k >> 2) & 1, (k >> 3) & 1, (unsigned long long)c);
   for (int i = 0; i < nex; ++i)
     std::printf(" ex%d=expected:%llu,got:%llu", i, (unsigned long long)first_examples[i],
                 (unsigned long long)first_got[i]);
