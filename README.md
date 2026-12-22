@@ -49,8 +49,12 @@ A green run therefore shows the tests can catch the bug they were written
 for, not only that they pass. See [verification](docs/verification.md) for
 what each check proves and what it does not.
 
-Coding agents work inside a locked contract: they write tests, tools and
-docs, never the queue code. See [working with coding agents](docs/agent-contract.md).
+This project was built largely with AI tools. GitHub Copilot is credited on the
+commit that published the many-to-many queue, and Claude wrote parts of both
+queues and much of the tests, tools and docs. The commit history records it. The
+contract now reserves the queue code for Poohkao; coding agents may change
+tests, tools and docs. See
+[working with coding agents](docs/agent-contract.md).
 
 Sanitizer support depends on the compiler and platform. TSan is not available
 with MSVC; use a supported Linux toolchain. See the
@@ -120,9 +124,9 @@ time the scheduler rather than the queue.
 
 What this shows on this machine: the dedicated SPSC queue moves about 9×
 more items than the general MPMC ring for one producer and one consumer.
-Against a mutex, the MPMC ring wins on one-to-one throughput and keeps p99
-latency 2–13× lower at moderate load, but it does not win raw throughput with
-two producers feeding one consumer, where the mutex baseline does better.
+Against a mutex, the MPMC ring wins on one-to-one throughput, but not with two
+producers feeding one consumer, where the mutex baseline does better. Don't
+compare tail latency from the table above: it came from the older method.
 The same commit passed the full test suite under ThreadSanitizer. The run is
 on a shared VM with wide spread, so treat it as one reproducible data point,
 not a guarantee.
