@@ -12,6 +12,46 @@ states, so your code can decide whether to retry, drop, or back off. This
 early-stage library includes tests and a benchmark harness.
 Telemetry ingestion and a 3D geological simulation are planned, not shipped.
 
+## Use it
+
+The library is header-only: add `include/` to your include path, compile as
+C++20 and link your platform's thread library.
+
+```cpp
+#include <peak_pulse/spsc_ring_buffer.hpp>
+
+#include <cstdio>
+#include <thread>
+
+int main() {
+  peak_pulse::SpscRingBuffer<int, 64> queue;  // one producer, one consumer
+
+  std::thread producer([&queue] {
+    for (int i = 1; i <= 1000; ++i) {
+      while (!queue.try_push(i)) std::this_thread::yield();  // full
+    }
+  });
+
+  long long sum = 0;
+  for (int received = 0; received < 1000;) {
+    int value = 0;
+    if (queue.try_pop(value)) {
+      sum += value;
+      ++received;
+    } else {
+      std::this_thread::yield();  // empty
+    }
+  }
+  producer.join();
+  std::printf("%lld\n", sum);  // 500500
+}
+```
+
+For several producers or consumers, use `MpmcRingBuffer` from
+`<peak_pulse/ring_buffer.hpp>`; its `try_pop` returns a `std::optional`. To
+consume the library through CMake, see the
+[installed example](examples/installed-consumer/README.md).
+
 ## Build and test
 
 Requirements: CMake 3.25+, a C++20 compiler (GCC 12+, Clang 15+, or MSVC
@@ -173,6 +213,11 @@ and see the [benchmark methodology](docs/benchmarking.md).
 - [x] SPSC memory orders proved necessary with GenMC, and hot-path assembly checked on x86-64 and ARM64 ([memory model](docs/memory-model.md))
 - [ ] GenMC proof for the MPMC queue
 - [ ] Benchmark regression gate on a pinned, idle runner
+
+## Contributing
+
+Bug reports and test cases are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+For security problems, see [SECURITY.md](SECURITY.md).
 
 ## License
 
