@@ -18,20 +18,13 @@ concurrency:
 
 jobs:
   check:
-    name: ${{ matrix.name }} (Apple clang, arm64)
+    name: Checks (Apple clang, arm64)
     runs-on: macos-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        # asan-ubsan is left out: LeakSanitizer does not run on macOS arm64,
-        # and verify.py turns leak detection on. The SPSC checks share a job
-        # with their MPMC counterparts: GitHub runs only a few macOS jobs at a
-        # time per account, and jobs left waiting for a runner were cancelled.
-        include:
-          - { name: release, checks: release }
-          - { name: tsan, checks: tsan spsc-tsan }
-          - { name: mutation, checks: mutation spsc-mutation }
+    # One job rather than a matrix: jobs left waiting for a macOS runner were
+    # cancelled after 15 minutes, so ask for as few runners as possible.
+    # asan-ubsan is left out: LeakSanitizer does not run on macOS arm64, and
+    # verify.py turns leak detection on.
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -43,9 +36,9 @@ jobs:
       - name: Doctor
         run: python3 tools/verify.py doctor --cxx clang++
       - name: Verify
-        run: python3 tools/verify.py run ${{ matrix.checks }} --keep-going --cxx clang++ --jobs 3
+        run: python3 tools/verify.py run release tsan spsc-tsan mutation spsc-mutation --keep-going --cxx clang++ --jobs 3
       - name: Show which tests caught the mutant
-        if: always() && matrix.name == 'mutation'
+        if: always()
         run: |
           for log in build/verify/*mutation.log; do
             echo "== $log"
@@ -64,7 +57,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: macos-arm64-verify-${{ matrix.name }}
+          name: macos-arm64-verify
           path: |
             build/verify/report.json
             build/verify/*.log
