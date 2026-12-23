@@ -84,7 +84,7 @@ under `.github/ISSUE_TEMPLATE/`, with different names.
 - Merge or close the open PRs; close #3, #9 and #13 if they are no longer
   wanted.
 - Tag v0.1.0 by following `docs/releasing.md`.
-- Repository settings: add topics (for example `cpp20`, `lock-free`,
+- Repository settings: add topics (for example `cpp20`,
   `spsc-queue`, `mpmc-queue`, `concurrency`, `ring-buffer`, `header-only`),
   update the description to name both queues, enable private vulnerability
   reporting, and require the checks on `main`.
