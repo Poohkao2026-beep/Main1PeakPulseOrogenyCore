@@ -1,0 +1,41 @@
+name: Compare smoke
+
+# Builds the SPSC comparison benchmark and runs it once with small counts, so
+# it keeps compiling against the queue. The numbers from a shared CI runner
+# are not results; see benchmarks/compare/README.md.
+on:
+  pull_request:
+    paths:
+      - "benchmarks/compare/**"
+      - "include/peak_pulse/spsc_ring_buffer.hpp"
+      - ".github/workflows/compare-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compare-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-run:
+    name: compare (${{ matrix.cxx }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        cxx: [g++, clang++]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Configure
+        env:
+          CXX: ${{ matrix.cxx }}
+        run: cmake -S benchmarks/compare -B build/compare -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build/compare --parallel 4
+      - name: Run once and check every item
+        run: ./build/compare/peak_pulse_compare --runs 1 --items 200000 --round-trips 20000 --json build/compare/smoke.json
