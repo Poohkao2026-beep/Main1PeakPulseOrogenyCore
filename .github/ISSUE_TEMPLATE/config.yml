@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/Poohkao2026-beep/Main1PeakPulseOrogenyCore/security
+    about: Report vulnerabilities privately on the Security tab, not in a public issue.
