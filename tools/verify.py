@@ -315,7 +315,12 @@ def doctor(cxx: str | None) -> dict:
 
 def plan(check: Check, out: Path, cxx: str | None, jobs: int) -> list[list[str]]:
     build_dir = out / check.name
-    configure = ["cmake", "-S", str(ROOT / check.source), "-B", str(build_dir),
+    # --fresh rebuilds the cache on every run. Without it, a run with another
+    # --cxx than the last one makes CMake delete the cache because the compiler
+    # changed, and the -D values on that same command line are lost: the
+    # sanitizer and mutation flags vanish, sanitizer checks pass on an
+    # uninstrumented build, and mutants survive.
+    configure = ["cmake", "--fresh", "-S", str(ROOT / check.source), "-B", str(build_dir),
                  *check.configure]
     if shutil.which("ninja"):
         configure += ["-G", "Ninja"]
