@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "tool": "tools/verify.py",
+  "commit": "697b7fb173de9e2afa42fca4aaf1b66597c7e0f0",
+  "dirty": true,
+  "started_at": "2026-12-24T10:37:21+00:00",
+  "doctor": {
+    "ok": true,
+    "tools": {
+      "cmake": "cmake version 3.28.3",
+      "ninja": "1.11.1",
+      "ctest": "ctest version 3.28.3",
+      "cxx": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+      "git": "git version 2.43.0"
+    },
+    "sanitizers": {
+      "thread": true,
+      "address,undefined": true
+    },
+    "problems": [],
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+    "python": "3.13.18"
+  },
+  "checks": [
+    {
+      "name": "release",
+      "expect": "pass",
+      "status": "passed",
+      "reason": "All tests passed.",
+      "exit_codes": [
+        0,
+        0,
+        0
+      ],
+      "seconds": 31.01,
+      "log": "build/verify/release.log",
+      "log_sha256": "93156e24f8c7154fc8f53ddd543b4d1c9f33322a75ae529d17cff55a5a021633"
+    },
+    {
+      "name": "asan-ubsan",
+      "expect": "pass",
+      "status": "passed",
+      "reason": "All tests passed.",
+      "exit_codes": [
+        0,
+        0,
+        0
+      ],
+      "seconds": 19.39,
+      "log": "build/verify/asan-ubsan.log",
+      "log_sha256": "74f0328060345d433754e9da5681ac225ed64fdf4eb93682e9faeda02e1bccef"
+    },
+    {
+      "name": "tsan",
+      "expect": "pass",
+      "status": "passed",
+      "reason": "All tests passed.",
+      "exit_codes": [
+        0,
+        0,
+        0
+      ],
+      "seconds": 30.32,
+      "log": "build/verify/tsan.log",
+      "log_sha256": "83dec3f8e65e720f58fdbedde8959c5e4a39dbd73884d9880c3a807ffc8c8254"
+    },
+    {
+      "name": "mutation",
+      "expect": "killed",
+      "status": "passed",
+      "reason": "Mutant killed by a ThreadSanitizer data race.",
+      "exit_codes": [
+        0,
+        0,
+        8
+      ],
+      "seconds": 15.06,
+      "log": "build/verify/mutation.log",
+      "log_sha256": "c5bd3332e52ff0e894151bf6aabd8e3ca2fa4b4c6ed89f07bec72470c6c2d50c"
+    },
+    {
+      "name": "spsc-tsan",
+      "expect": "pass",
+      "status": "passed",
+      "reason": "All tests passed.",
+      "exit_codes": [
+        0,
+        0,
+        0
+      ],
+      "seconds": 5.77,
+      "log": "build/verify/spsc-tsan.log",
+      "log_sha256": "7f9690bbcc87f5c93d12cf60ebb9c9589a50600835e4f2ba326764e6ab5b35f7"
+    },
+    {
+      "name": "spsc-mutation",
+      "expect": "killed",
+      "status": "failed",
+      "reason": "Mutant survived: the weakened ordering passed every test. The suite no longer guards publication ordering.",
+      "exit_codes": [
+        0,
+        0,
+        0
+      ],
+      "seconds": 5.03,
+      "log": "build/verify/spsc-mutation.log",
+      "log_sha256": "6a6932d90b2f00ad747b9b5dc6960fcc5493248332387844b074ef0cdcc226a2"
+    }
+  ],
+  "skipped": [],
+  "ok": false
+}
