@@ -47,6 +47,7 @@ None changes `include/`. All are drafts; merging waits for Poohkao.
 | --- | --- | --- |
 | #25 | Comparison benchmark against rigtorp and moodycamel, first results, smoke workflow | `benchmarks/compare/CMakeLists.txt`, `benchmarks/compare/compare.cpp`, `benchmarks/compare/README.md`, `benchmarks/results/compare-linux-x86_64-2026-12-23/*`, `.github/workflows/compare-smoke.yml` |
 | #26 | Changelog, release steps, code of conduct, feature request template | `CHANGELOG.md`, `docs/releasing.md`, `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/feature_request.md`, `.github/ISSUE_TEMPLATE/config.yml` |
+| #28 | Readiness pass: claim map, `verify.py` fresh-cache fix, editor settings, local run evidence | `docs/claims.md`, `docs/verification.md`, `tools/verify.py`, `tools/test_verify.py`, `.editorconfig`, `.gitignore`, `benchmarks/results/verify-linux-x86_64-2026-12-24/*` |
 | this one | This handoff | `docs/duet/HANDOFF.md` |
 
 Earlier open PRs, for overlap checks:
@@ -58,7 +59,7 @@ Earlier open PRs, for overlap checks:
 | #9 | Package config at the root (conflicts with `main`; **changes `include/`**, which is now reserved) | many, see the PR |
 | #3, #13 | Old README rewrite; Claude Code setup | `README.md`; `CLAUDE.md`, `.claude/settings.json` |
 
-#25 and #26 touch no file that #22 or #24 touches. #26 and #24 both add files
+#25, #26 and #28 touch no file that #22 or #24 touches, and none touches another's files. #26 and #24 both add files
 under `.github/ISSUE_TEMPLATE/`, with different names.
 
 ## Split of work
@@ -69,7 +70,21 @@ under `.github/ISSUE_TEMPLATE/`, with different names.
   overlap with the PRs above, and consolidate verified evidence for the
   application. Claude has not touched either area.
 
+## Names that do not exist in this repository
+
+A readiness brief on 24 December named some build settings that are not here.
+The real ones: options `PEAK_PULSE_BUILD_TESTS` and `PEAK_PULSE_BUILD_BENCHMARKS`
+(with an underscore after PEAK); presets `dev`, `asan` (ASan with UBSan),
+`tsan` and `release`; workflow `verify.yml`. There is no `asan-ubsan`,
+`hardened-release` or `bench` preset and no `peakpulse-verify.yml`. The claim
+map is `docs/claims.md`, because `docs/VERIFICATION.md` would be the same file
+as the existing `docs/verification.md` on macOS and Windows.
+
 ## Open items Dot could take
+
+- Decide with Poohkao what to do about Clang 18 missing the SPSC mutant on a
+  4-vCPU VM (#28, `docs/claims.md`), for example running the SPSC contract
+  test longer or several times under Clang.
 
 - Run `benchmarks/compare` on Poohkao's MacBook Pro (no `--cpus` on macOS)
   and add the results beside the Linux run.
