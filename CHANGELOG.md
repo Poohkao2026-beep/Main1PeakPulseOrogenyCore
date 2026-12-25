@@ -7,9 +7,13 @@ change the public API.
 
 ## [Unreleased]
 
-No version has been tagged yet. The CMake project version is `0.1.0`, and
-[releasing](docs/releasing.md) lists the steps to tag it. Everything below is
-on `main` today and would ship as 0.1.0.
+## [0.1.0] - 2026-12-25
+
+First tagged version. Everything below was on `main` at the tag. Known
+limits: the MPMC queue is not lock-free; a plain `cmake --install` of the root
+project writes no package config, so `find_package` works only after
+installing through `packaging/`; and the benchmark numbers come from shared
+cloud VMs.
 
 ### Added
 
@@ -65,3 +69,6 @@ on `main` today and would ship as 0.1.0.
 
 - One Linux x86-64 benchmark run, with raw output, commands and caveats, in
   [`benchmarks/results/linux-x86_64-2026-12-13`](benchmarks/results/linux-x86_64-2026-12-13/README.md) (#10).
+
+[Unreleased]: https://github.com/Poohkao2026-beep/Main1PeakPulseOrogenyCore/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Poohkao2026-beep/Main1PeakPulseOrogenyCore/releases/tag/v0.1.0
