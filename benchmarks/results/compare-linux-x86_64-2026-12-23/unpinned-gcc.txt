@@ -1,0 +1,4 @@
+queue                            throughput Mitems/s (median, min-max)   round trip ns (median, min-max)
+peak_pulse::SpscRingBuffer           71.1  (20.6-124.0)               540.9  (481.0-659.4)
+rigtorp::SPSCQueue                  127.3  (36.5-455.1)               621.3  (498.2-698.6)
+moodycamel::ReaderWriterQueue       167.6  (32.1-223.2)               531.0  (499.6-632.1)
