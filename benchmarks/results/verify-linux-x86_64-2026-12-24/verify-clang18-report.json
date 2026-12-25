@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "tool": "tools/verify.py",
-  "commit": "697b7fb173de9e2afa42fca4aaf1b66597c7e0f0",
+  "commit": "c7825eda8811da499a83b96dd0b985a066f9f235",
   "dirty": true,
-  "started_at": "2026-12-24T10:37:21+00:00",
+  "started_at": "2026-12-25T02:08:14+00:00",
   "doctor": {
     "ok": true,
     "tools": {
@@ -32,9 +32,9 @@
         0,
         0
       ],
-      "seconds": 31.01,
+      "seconds": 25.02,
       "log": "build/verify/release.log",
-      "log_sha256": "93156e24f8c7154fc8f53ddd543b4d1c9f33322a75ae529d17cff55a5a021633"
+      "log_sha256": "81353b992f68a0b81ee808414b590194c972cfad49ebbf2fb45cccf83cdf4d08"
     },
     {
       "name": "asan-ubsan",
@@ -46,9 +46,9 @@
         0,
         0
       ],
-      "seconds": 19.39,
+      "seconds": 19.19,
       "log": "build/verify/asan-ubsan.log",
-      "log_sha256": "74f0328060345d433754e9da5681ac225ed64fdf4eb93682e9faeda02e1bccef"
+      "log_sha256": "0020b6ca9385e9b93f3957c7d18f7bcf8b729d36ae17a62046747b6983a79bb8"
     },
     {
       "name": "tsan",
@@ -60,9 +60,9 @@
         0,
         0
       ],
-      "seconds": 30.32,
+      "seconds": 26.55,
       "log": "build/verify/tsan.log",
-      "log_sha256": "83dec3f8e65e720f58fdbedde8959c5e4a39dbd73884d9880c3a807ffc8c8254"
+      "log_sha256": "c3aa6ab2bcef3914ea9ec51f101dc3b68d744f01bec1d236911f8f08f9796b61"
     },
     {
       "name": "mutation",
@@ -74,9 +74,9 @@
         0,
         8
       ],
-      "seconds": 15.06,
+      "seconds": 10.86,
       "log": "build/verify/mutation.log",
-      "log_sha256": "c5bd3332e52ff0e894151bf6aabd8e3ca2fa4b4c6ed89f07bec72470c6c2d50c"
+      "log_sha256": "112f71c2a0cbabea20935aa97a410234035d9ec2609a23adf8e33e3ea005be4e"
     },
     {
       "name": "spsc-tsan",
@@ -88,25 +88,25 @@
         0,
         0
       ],
-      "seconds": 5.77,
+      "seconds": 5.03,
       "log": "build/verify/spsc-tsan.log",
-      "log_sha256": "7f9690bbcc87f5c93d12cf60ebb9c9589a50600835e4f2ba326764e6ab5b35f7"
+      "log_sha256": "2dd7d4f382a89a18ab2f28316a4fcf483cefd353e8e39dc5ad600741d6178224"
     },
     {
       "name": "spsc-mutation",
       "expect": "killed",
-      "status": "failed",
-      "reason": "Mutant survived: the weakened ordering passed every test. The suite no longer guards publication ordering.",
+      "status": "passed",
+      "reason": "Mutant killed by a ThreadSanitizer data race.",
       "exit_codes": [
         0,
         0,
-        0
+        8
       ],
-      "seconds": 5.03,
+      "seconds": 3.47,
       "log": "build/verify/spsc-mutation.log",
-      "log_sha256": "6a6932d90b2f00ad747b9b5dc6960fcc5493248332387844b074ef0cdcc226a2"
+      "log_sha256": "1ef014fb75866140fb21b2edca10d411d27d4d24b7cc2811ae24da44ff508d82"
     }
   ],
   "skipped": [],
-  "ok": false
+  "ok": true
 }

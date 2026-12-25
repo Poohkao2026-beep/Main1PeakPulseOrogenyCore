@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "tool": "tools/verify.py",
-  "commit": "697b7fb173de9e2afa42fca4aaf1b66597c7e0f0",
+  "commit": "c7825eda8811da499a83b96dd0b985a066f9f235",
   "dirty": true,
-  "started_at": "2026-12-24T10:35:37+00:00",
+  "started_at": "2026-12-25T02:06:28+00:00",
   "doctor": {
     "ok": true,
     "tools": {
@@ -32,9 +32,9 @@
         0,
         0
       ],
-      "seconds": 27.3,
+      "seconds": 31.15,
       "log": "build/verify/release.log",
-      "log_sha256": "cc1d08242ba1ad7a1ddc3c167604df34262ea80fdf0d101310654b6c4b453fb6"
+      "log_sha256": "ca836ba109c50b9e67d26fff62b083f877fc764cb9c812220c8cc0da115005c0"
     },
     {
       "name": "asan-ubsan",
@@ -46,9 +46,9 @@
         0,
         0
       ],
-      "seconds": 20.76,
+      "seconds": 22.21,
       "log": "build/verify/asan-ubsan.log",
-      "log_sha256": "d0e6a014be4ca53c4f1ea83fa95e7d814de164429edb8921ed49b88c35dbeca3"
+      "log_sha256": "3cf8c23ab3c0617b742738a04bc7e03035b55326d430eec07a9b4c7a8ee2ca5f"
     },
     {
       "name": "tsan",
@@ -60,9 +60,9 @@
         0,
         0
       ],
-      "seconds": 38.34,
+      "seconds": 32.65,
       "log": "build/verify/tsan.log",
-      "log_sha256": "4d03f1aebbc9c8bfca38f26c621c9b593e8130245fb8a28ffff800f5d7ca2625"
+      "log_sha256": "9c17a9d83991b2d9063cf94b6f1f9bb0bfa61cacad0a3f0e9831c3639234e669"
     },
     {
       "name": "mutation",
@@ -74,9 +74,9 @@
         0,
         8
       ],
-      "seconds": 10.24,
+      "seconds": 13.81,
       "log": "build/verify/mutation.log",
-      "log_sha256": "a557c52c1ad83c95a965ddcaffc6bc3c21629828714994aee724450463b96995"
+      "log_sha256": "8aa80742fd81f65d9fb8e11da46814e5cb7279f6fae06ae9688c442733863fa3"
     },
     {
       "name": "spsc-tsan",
@@ -88,9 +88,9 @@
         0,
         0
       ],
-      "seconds": 3.74,
+      "seconds": 3.42,
       "log": "build/verify/spsc-tsan.log",
-      "log_sha256": "6171d79448cb852fa3bf4d38056d8b4202b99d19cb1e6ce62d58f0fd6bb928f5"
+      "log_sha256": "d5ce6b33597f2c34e668c1cea6b8fb6c5c7573dd85bcef15d1a00fe593da971d"
     },
     {
       "name": "spsc-mutation",
@@ -102,9 +102,9 @@
         0,
         8
       ],
-      "seconds": 2.71,
+      "seconds": 2.42,
       "log": "build/verify/spsc-mutation.log",
-      "log_sha256": "80009aac63e8c12c498889c656dfbfdca068b2a007d8a5979246b96ce24c4d3b"
+      "log_sha256": "b80ee0f3acb252a6d78eaed64755e7544299775eb02509c34543385e4cd9bdb4"
     }
   ],
   "skipped": [],

@@ -85,13 +85,13 @@ comparison.
 
 - ThreadSanitizer reports races only in executions it observes. A clean run
   is evidence, not proof.
-- **A mutation check's kill depends on the machine.** On 24 December 2026, on
-  a 4-vCPU cloud VM, GCC 13 caught the SPSC mutant in every run, but Clang 18
-  missed it in every run, more than 20 in a row, with a build that was
-  checked to contain TSan's instrumentation. CI's Clang job on `main` caught
-  it. So a green `spsc-mutation` under Clang shows the test caught the bug on
-  that runner, not that it always will. The MPMC `mutation` check was caught
-  by both compilers in every valid run.
+- **Clang's TSan can skip memory it thinks is private.** Until 25 December
+  2026 the threaded SPSC test kept its queue on the stack. After inlining,
+  Clang 18's TSan treated it as a local that does not escape and left the
+  slot reads uninstrumented, so the SPSC mutant was never caught under Clang
+  on a 4-vCPU VM, while GCC 13 caught it every time. The test now puts the
+  queue on the heap, and both compilers catch the mutant in 10 of 10 runs.
+  A new test that keeps shared state in a local can hit the same gap.
 - Until 24 December 2026, `tools/verify.py` reused each check's build folder.
   Running it with a different `--cxx` than the last run made CMake delete the
   cache and drop the sanitizer flags for that run, so sanitizer checks passed
