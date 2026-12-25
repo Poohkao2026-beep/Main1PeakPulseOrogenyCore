@@ -5,6 +5,9 @@ what they promise. A coding agent is a fast contractor that works inside a
 locked contract. It may write tests, harnesses, benchmarks, scripts, CI and
 docs against the boundaries below, and nothing it writes may weaken them.
 
+This contract describes how changes are made now. Earlier commits credited to
+GitHub Copilot and Claude did change the queue code.
+
 Every rule here is either checked by code that runs in CI, or marked
 **planned** with what is missing. A rule nobody checks is a wish, so it says so.
 
