@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <semaphore>
 #include <thread>
 #include <type_traits>
@@ -73,7 +74,12 @@ bool paused_peers() {
 
 template <std::size_t Capacity>
 bool threaded(Id count) {
-  peak_pulse::SpscRingBuffer<Event, Capacity> queue;
+  // On the heap, not the stack: Clang's ThreadSanitizer leaves out accesses to
+  // a local it judges not to escape, and with the queue inlined into this
+  // function it did so for the slot reads. The weakened-publication mutant
+  // then went unseen in every Clang 18 run at -O1, while GCC caught it.
+  auto owned = std::make_unique<peak_pulse::SpscRingBuffer<Event, Capacity>>();
+  auto& queue = *owned;
   std::jthread producer([&] {
     for (Id i = 0; i < count; ++i) {
       while (!queue.try_push(Event{i})) std::this_thread::yield();

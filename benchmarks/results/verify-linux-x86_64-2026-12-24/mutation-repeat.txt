@@ -1,0 +1,4 @@
+clang++ spsc-mutation: killed 0, survived 10 of 10
+clang++ mutation: killed 10, survived 0 of 10
+g++ spsc-mutation: killed 9, survived 1 of 10
+g++ mutation: killed 9, survived 1 of 10

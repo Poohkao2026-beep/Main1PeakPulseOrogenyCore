@@ -1,0 +1,4 @@
+clang++ spsc-mutation: killed 10, clean pass 0, other 0 (of 10)
+clang++ spsc-tsan: killed 0, clean pass 10, other 0 (of 10)
+g++ spsc-mutation: killed 10, clean pass 0, other 0 (of 10)
+g++ spsc-tsan: killed 0, clean pass 10, other 0 (of 10)

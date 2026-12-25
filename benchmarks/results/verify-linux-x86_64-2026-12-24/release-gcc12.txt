@@ -1,0 +1,4 @@
+[release] running...
+[release] passed in 32.99s: All tests passed.
+report: /home/claude/main1peakpulseorogenycore/build/verify/report.json
+VERIFIED

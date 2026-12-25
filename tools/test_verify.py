@@ -82,6 +82,13 @@ class JudgeTests(unittest.TestCase):
                              str(verify.ROOT / "tests" / "progress_contract"))
         self.assertEqual(by_name["spsc-mutation"].sentinel, verify.SPSC_SENTINEL_TEST)
 
+    def test_every_check_configures_from_a_fresh_cache(self):
+        # A stale cache from another compiler drops the sanitizer flags.
+        for check in verify.CHECKS:
+            argv = verify.plan(check, Path("/tmp/out"), "clang++", 2)[0]
+            self.assertEqual(argv[:2], ["cmake", "--fresh"], check.name)
+            self.assertIn("-DCMAKE_CXX_COMPILER=clang++", argv)
+
     def test_unknown_expectation_raises(self):
         with self.assertRaises(ValueError):
             verify.judge("maybe", True, True, 0, "")

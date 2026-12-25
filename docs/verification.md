@@ -2,6 +2,8 @@
 
 One command answers "does PeakPulse still work, and would the tests notice if it didn't?"
 
+[Claims and evidence](claims.md) ties each statement in the README to the check, file or command behind it.
+
 ```sh
 python3 tools/verify.py doctor          # can this machine run the checks?
 python3 tools/verify.py run --all       # all six checks below

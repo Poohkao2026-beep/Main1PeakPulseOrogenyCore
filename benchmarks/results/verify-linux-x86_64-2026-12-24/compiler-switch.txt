@@ -1,0 +1,2 @@
+before fix, tsan symbols after switching to clang++: 0
+after fix, tsan symbols after switching to clang++: 651

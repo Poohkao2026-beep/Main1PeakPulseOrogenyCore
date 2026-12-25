@@ -52,3 +52,6 @@ Testing/
 
 # Python bytecode from tools/
 __pycache__/
+
+# Local evidence and run output
+/artifacts/
