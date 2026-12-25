@@ -47,7 +47,7 @@ None changes `include/`. All are drafts; merging waits for Poohkao.
 | --- | --- | --- |
 | #25 | Comparison benchmark against rigtorp and moodycamel, first results, smoke workflow | `benchmarks/compare/CMakeLists.txt`, `benchmarks/compare/compare.cpp`, `benchmarks/compare/README.md`, `benchmarks/results/compare-linux-x86_64-2026-12-23/*`, `.github/workflows/compare-smoke.yml` |
 | #26 | Changelog, release steps, code of conduct, feature request template | `CHANGELOG.md`, `docs/releasing.md`, `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/feature_request.md`, `.github/ISSUE_TEMPLATE/config.yml` |
-| #28 | Readiness pass: claim map, `verify.py` fresh-cache fix, editor settings, local run evidence | `docs/claims.md`, `docs/verification.md`, `tools/verify.py`, `tools/test_verify.py`, `.editorconfig`, `.gitignore`, `benchmarks/results/verify-linux-x86_64-2026-12-24/*` |
+| #28 | Readiness pass: claim map, `verify.py` fresh-cache fix, SPSC test fix for Clang, editor settings, local run evidence | `docs/claims.md`, `docs/verification.md`, `tools/verify.py`, `tools/test_verify.py`, `tests/progress_contract/spsc.cpp`, `.editorconfig`, `.gitignore`, `benchmarks/results/verify-linux-x86_64-2026-12-24/*` |
 | this one | This handoff | `docs/duet/HANDOFF.md` |
 
 Earlier open PRs, for overlap checks:
@@ -82,9 +82,9 @@ as the existing `docs/verification.md` on macOS and Windows.
 
 ## Open items Dot could take
 
-- Decide with Poohkao what to do about Clang 18 missing the SPSC mutant on a
-  4-vCPU VM (#28, `docs/claims.md`), for example running the SPSC contract
-  test longer or several times under Clang.
+- Review #28's fix for Clang 18 missing the SPSC mutant: the threaded test's
+  queue moved to the heap because Clang's TSan skipped the stack local. Check
+  whether any other test keeps shared state in a local the same way.
 
 - Run `benchmarks/compare` on Poohkao's MacBook Pro (no `--cpus` on macOS)
   and add the results beside the Linux run.
