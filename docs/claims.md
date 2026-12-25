@@ -10,8 +10,8 @@ statement as written. **Qualified** means it is supported only within the
 stated limits. **Flagged** means the evidence does not support it as written;
 the maintainer decides how to change it.
 
-Written on 24 December 2026 against `main` at `697b7fb`. Open pull request #23,
-and #24 which includes it, change some README lines; this page notes where.
+Written on 24 December 2026 and updated on 25 December 2026, after pull
+requests #23 to #28 were merged.
 
 ## Build and platform
 
@@ -31,10 +31,10 @@ and #24 which includes it, change some README lines; this page notes where.
 | A 10-million-item MPMC stress test | Backed | `RingBufferStressTests.DeliversTenMillionItemsExactlyOnceWithFourByFourMpmc` | same | 4 producers and 4 consumers on whatever cores the machine has. |
 | `verify.py run --all` builds and tests Release, ASan with UBSan, and TSan, and runs a mutation check for each queue | Backed | `python3 tools/verify.py list` names six checks: `release`, `asan-ubsan`, `tsan`, `mutation`, `spsc-tsan`, `spsc-mutation`; each runs in the `Verify` workflow | `python3 tools/verify.py run --all` | TSan is dynamic: it sees only the interleavings the tests produce. A mutation check shows one weakened order is caught, not that every order is needed. |
 | Sanitizer and mutation checks run on every pull request, with GCC and Clang (roadmap) | Backed | `.github/workflows/verify.yml`, matrix over `g++` and `clang++` on x86-64 and ARM64 Linux | | |
-| SPSC memory orders proved necessary with GenMC (roadmap) | Qualified | `benchmarks/results/genmc-2026-12-15/`: the SPSC harness passes under RC11, IMM, TSO and ARMv8, and each of four weakened orders is caught | `python3 tools/model_check.py --genmc /path/to/genmc` | Bounded: capacities 1 to 3 with up to 5 items, not every size. The `Memory model` workflow runs only when `include/`, the harness or the tool changes. Suggested wording: "shown necessary by GenMC at small bounds". |
+| SPSC memory orders shown necessary by GenMC at small bounds (roadmap) | Backed | `benchmarks/results/genmc-2026-12-15/`: the SPSC harness passes under RC11, IMM, TSO and ARMv8, and each of four weakened orders is caught | `python3 tools/model_check.py --genmc /path/to/genmc` | Bounded: capacities 1 to 3 with up to 5 items, not every size. The `Memory model` workflow runs only when `include/`, the harness or the tool changes. |
 | Hot-path assembly checked on x86-64 and ARM64 (roadmap) | Backed | `tools/codegen_check.py` in the `Memory model` workflow, with a self-test that plants four bad patterns | `python3 tools/codegen_check.py --self-test` | Runs only on the same path filter as GenMC. |
 | No GenMC proof for the MPMC queue (roadmap, unticked) | Backed | `benchmarks/results/genmc-2026-12-15/README.md` says the MPMC queue is not covered | | |
-| Coding agents never write the queue code | **Flagged** | `git log -- include/` shows commits written with GitHub Copilot and with Claude, for example `17c7bb7` and `3d8d402`, made before the rule of 15 December 2026; `tools/role_check.py` enforces the rule from then on | `git log --format='%h %an %s' -- include/` | #23 corrects this sentence. |
+| Built largely with AI tools; the queue code is now reserved for the maintainer | Backed | `git log -- include/` shows commits written with GitHub Copilot and with Claude, for example `17c7bb7` and `3d8d402`; `tools/role_check.py` enforces the reservation from 15 December 2026 | `git log --format='%h %an %s' -- include/` | The reservation is checked from commit trailers, which a commit can leave out. |
 
 ## Queue behaviour
 
@@ -53,15 +53,16 @@ All numbers come from shared cloud VMs. None is a general performance claim.
 | README statement | Status | Evidence | Reproduce | Limits |
 | --- | --- | --- | --- | --- |
 | MPMC vs mutex throughput table | Qualified | `benchmarks/results/linux-x86_64-2026-12-13/` (raw JSON, CSV, console output, commands) | the `peak_pulse_perf` command in the README | One 4-vCPU KVM guest; no runs with more threads than vCPUs. |
-| p99 latency table, and "keeps p99 latency 2–13× lower" | **Flagged** | Same folder | | Measured from send time, so coordinated omission understates both tails; `docs/benchmarking.md` and `benchmarks/vm_audit_report.md` say so. #23 withdraws the 2–13× sentence. The table itself is kept with a warning above it. |
+| p99 latency table | Qualified | `benchmarks/results/linux-x86_64-2026-12-13/` | | Measured from send time, so coordinated omission understates both tails. The README says so above the table and no longer draws a ratio from it. The table stays until a due-time rerun replaces it. |
 | SPSC moves about 9× more items than MPMC | Qualified | `spsc-pair.csv` in the same folder: 7 alternating pairs | `peak_pulse_spsc_pair` from `benchmarks/matched_load` | Unpinned, yielding on full and empty, one VM. |
 | The same commit passed the full suite under TSan | Backed | `benchmarks/results/linux-x86_64-2026-12-13/README.md`: `tsan` preset, GCC 13.3, 14 of 14 tests, perf smoke test excluded | `ctest --preset tsan` | |
 | Checked-in figures are from a short unpinned Windows run | Backed | stated beside the figures | | Demonstrates the plotting pipeline only. |
 
-PR #25, if merged, adds a comparison with `rigtorp::SPSCQueue` and
+`benchmarks/compare` compares the SPSC queue with `rigtorp::SPSCQueue` and
 `moodycamel::ReaderWriterQueue`. On one shared VM, PeakPulse's SPSC queue had
-lower throughput than both with GCC. The README makes no claim about that
-comparison.
+lower throughput than both with GCC
+([results](../benchmarks/results/compare-linux-x86_64-2026-12-23/README.md)).
+The README makes no speed claim against other queues.
 
 ## Linux x86-64, Linux ARM64 and Apple Silicon
 

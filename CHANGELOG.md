@@ -29,6 +29,17 @@ on `main` today and would ship as 0.1.0.
 
 ### Verification
 
+- `tools/verify.py` now configures every check from a fresh CMake cache. A run
+  with a different `--cxx` than the last one used to drop the sanitizer flags
+  for that run, so sanitizer checks passed on uninstrumented builds (#28).
+- The threaded SPSC test keeps its queue on the heap, so Clang's
+  ThreadSanitizer instruments it; Clang 18 had missed the SPSC mutation
+  check's planted bug every time (#28).
+- `benchmarks/compare`: SPSC throughput and round-trip comparison with
+  `rigtorp::SPSCQueue` and `moodycamel::ReaderWriterQueue`, with the first
+  run's raw output (#25).
+- `docs/claims.md` maps each README statement to its evidence (#28).
+
 - `tools/verify.py run --all`: Release, ASan with UBSan, and TSan builds, plus
   mutation checks that weaken each publication store and require the tests to
   fail (#11).
@@ -42,6 +53,13 @@ on `main` today and would ship as 0.1.0.
   commits.
 - `tools/role_check.py` keeps changes to the queue code and changes to the
   checks in separate commits (#16, #21).
+
+### Documentation
+
+- A usage example, contributing guide, security policy, code of conduct,
+  changelog, release steps, and issue and pull request templates (#24, #26).
+- The README credits the AI tools that wrote parts of the code and withdraws
+  the tail-latency ratio taken from the older method (#23, #24).
 
 ### Measured
 
