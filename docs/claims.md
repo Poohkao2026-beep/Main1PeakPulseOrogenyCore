@@ -68,12 +68,10 @@ The README makes no speed claim against other queues.
 
 - **Linux x86-64 and ARM64** run every `verify.py` check on each pull request.
 - **macOS arm64** has its own workflow (`release`, `tsan`, `mutation`, and an
-  SPSC benchmark). Since 15 December 2026, GitHub has usually not given these
-  jobs a runner ("not acquired ... due to capacity constraints"), so they end
-  as cancelled and the workflow shows as failed, on `main` as well as on pull
-  requests. The `release` job did get a runner and pass on 23 December 2026, on
-  the branch of pull request #25. Treat TSan and mutation on macOS as
-  not run since 15 December.
+  SPSC benchmark), required on `main`. GitHub's macOS runners are scarce, so
+  these jobs are sometimes cancelled before they start ("not acquired ... due
+  to capacity constraints") and need a re-run. They passed on pull requests
+  #29 and #30, which make up 0.1.0.
 - **Cache-line padding differs by platform.** The SPSC queue pads to 128 bytes
   on Apple Silicon and 64 bytes elsewhere, so a layout result on one does not
   carry over to the other.

@@ -14,7 +14,7 @@ explain why. The form asks only for name, ChatGPT email, public profile URL,
 public repository URL, and whether the applicant is the primary or a core
 maintainer.
 
-## Where the repository stands (checked 23 December 2026)
+## Where the repository stands (checked 23 December 2026, updated 26 December)
 
 Strong: verification. CI on GCC, Clang and MSVC, Linux x86-64 and ARM64,
 sanitizers, mutation checks that prove the tests catch a weakened memory
@@ -25,23 +25,25 @@ Weak, in order of what matters to the program:
 
 1. **Usage.** 1 star, 0 forks, 0 watchers, 3 unique visitors in 14 days. No
    known downstream user. Code cannot fix this.
-2. **No release.** No tag, no GitHub release, no changelog on `main`. A
-   package manager cannot point at anything.
-3. **Six open pull requests**, some stale or conflicting (#3, #9, #13), which
-   reads as maintenance falling behind.
-4. **Speed versus the queues people already use.** PR #25's first run shows
+2. **Release.** Done: 0.1.0 was published as a pre-release on 25 December,
+   with a dated changelog.
+3. **Open pull requests.** Done: #23 to #30 merged, and #3, #9 and #13 closed
+   as stale. Only #22 is open.
+4. **Speed versus the queues people already use.** The comparison in
+   `benchmarks/compare` shows
    the SPSC queue moving fewer items per second than `rigtorp::SPSCQueue`
    and `moodycamel::ReaderWriterQueue` on a shared VM. "Faster" is not a
    claim this project can make today.
 5. **Focus and discoverability.** The name and README still mention a
    geological simulation, the repository has no topics, and its description
-   names only the MPMC queue.
-6. macOS CI jobs are often cancelled for lack of a runner, so macOS is not
-   checked on recent commits.
+   names only the MPMC queue. Only Poohkao can change the description and
+   topics.
+6. macOS CI jobs are sometimes cancelled for lack of a runner and need a
+   re-run.
 
 ## Pull requests from Claude, and the files each touches
 
-None changes `include/`. All are drafts; merging waits for Poohkao.
+None changes `include/`. All were merged on 25 December 2026.
 
 | PR | What | Files |
 | --- | --- | --- |
@@ -90,19 +92,17 @@ as the existing `docs/verification.md` on macOS and Windows.
   and add the results beside the Linux run.
 - Add `boost::lockfree::spsc_queue` to the comparison as an optional
   competitor when Boost is found.
-- After a tag exists, draft a vcpkg port or Conan recipe pointing at it.
+- Draft a vcpkg port or Conan recipe that points at the v0.1.0 tag.
 - Review #25's numbers independently: the wide spread in PeakPulse's runs
   and the slow Clang build of rigtorp are not explained.
 
 ## Only Poohkao can do
 
-- Merge or close the open PRs; close #3, #9 and #13 if they are no longer
-  wanted.
-- Tag v0.1.0 by following `docs/releasing.md`.
+- Decide what to do with #22, the last open pull request.
 - Repository settings: add topics (for example `cpp20`,
   `spsc-queue`, `mpmc-queue`, `concurrency`, `ring-buffer`, `header-only`),
-  update the description to name both queues, enable private vulnerability
-  reporting, and require the checks on `main`.
+  update the description to name both queues, and enable private
+  vulnerability reporting. The `main` ruleset already requires the checks.
 - Decide whether to rename the repository and drop the simulation from the
   README.
 - Write any queue code, and investigate the throughput gap.
@@ -117,8 +117,8 @@ cannot show yet. What would earn it honestly:
    verification is the clearest offer: "a bounded SPSC queue whose memory
    orders are model-checked and mutation-tested in CI." Put that sentence,
    the usage example and a link to the evidence at the top of the README.
-2. **Ship 0.1.0** so people can depend on a version.
-3. **Publish the comparison as it is**, slower numbers included. An honest
+2. **Shipped 0.1.0** on 25 December, so people can depend on a version.
+3. **The comparison is published as it is**, slower numbers included. An honest
    comparison earns more trust from C++ readers than a flattering one.
 4. **Share the verification method, not the queue.** A short write-up on
    mutation-testing memory orders with TSan and GenMC is useful to people who

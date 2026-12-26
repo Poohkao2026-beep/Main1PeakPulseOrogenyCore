@@ -5,12 +5,18 @@
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
 [![CMake](https://img.shields.io/badge/CMake-3.25%2B-green.svg)](https://cmake.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-brightgreen.svg)](LICENSE)
+[![Verify](https://github.com/Poohkao2026-beep/Main1PeakPulseOrogenyCore/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Poohkao2026-beep/Main1PeakPulseOrogenyCore/actions/workflows/verify.yml)
+[![Release](https://img.shields.io/github/v/release/Poohkao2026-beep/Main1PeakPulseOrogenyCore?include_prereleases&label=release)](https://github.com/Poohkao2026-beep/Main1PeakPulseOrogenyCore/releases)
 
-PeakPulse is a C++20 queue for passing messages between producer and consumer
-threads with a fixed amount of queue storage. It reports full and empty
-states, so your code can decide whether to retry, drop, or back off. This
-early-stage library includes tests and a benchmark harness.
-Telemetry ingestion and a 3D geological simulation are planned, not shipped.
+PeakPulse is a header-only C++20 library of two bounded queues for passing
+messages between threads: `SpscRingBuffer` for one producer and one consumer,
+and `MpmcRingBuffer` for several of each. Both report full and empty instead
+of blocking, so your code can decide whether to retry, drop, or back off, and
+neither allocates on push or pop. Every claim below is tied to its evidence in
+[claims and evidence](docs/claims.md). The latest version is
+[0.1.0](https://github.com/Poohkao2026-beep/Main1PeakPulseOrogenyCore/releases/tag/v0.1.0),
+an early pre-release. Telemetry ingestion and a 3D geological simulation are
+planned, not shipped.
 
 ## Use it
 
@@ -97,14 +103,19 @@ tests, tools and docs. See
 [working with coding agents](docs/agent-contract.md).
 
 Sanitizer support depends on the compiler and platform. TSan is not available
-with MSVC; use a supported Linux toolchain. See the
+with MSVC; use GCC or Clang on Linux, or Apple Clang on macOS. See the
 [Actions results](https://github.com/Poohkao2026-beep/Main1PeakPulseOrogenyCore/actions) for checks on specific commits, and the
 [installed CMake example](examples/installed-consumer/README.md) to consume the
 library outside this source tree.
 
 ## Queue design
 
-The queue is a bounded array in the style of Dmitry Vyukov's MPMC design.
+`SpscRingBuffer` is a bounded ring for exactly one producer and one consumer.
+Each side caches the other's index and reads it again only when the queue
+looks full or empty, and each call takes a bounded number of steps. See
+[the SPSC guide](docs/spsc.md).
+
+`MpmcRingBuffer` is a bounded array in the style of Dmitry Vyukov's MPMC design.
 Per-slot sequence numbers distinguish claims and publications across laps.
 Capacity must be a power of two and at least two: a one-slot queue cannot
 distinguish a full slot from one free for the next lap.
@@ -112,7 +123,7 @@ distinguish a full slot from one free for the next lap.
 `try_push` and `try_pop` report full and empty without waiting on a condition
 variable. The caller chooses whether to retry, drop, or back off. Queue storage
 is preallocated; the queue itself does not allocate on push or pop.
-**The queue is not strictly lock-free:** a producer paused after claiming a
+**The MPMC queue is not strictly lock-free:** a producer paused after claiming a
 slot and before publishing it can delay consumers. The project does not claim
 real-time deadlines.
 
@@ -170,6 +181,13 @@ compare tail latency from the table above: it came from the older method.
 The same commit passed the full test suite under ThreadSanitizer. The run is
 on a shared VM with wide spread, so treat it as one reproducible data point,
 not a guarantee.
+
+**Against other SPSC queues.** [`benchmarks/compare`](benchmarks/compare/README.md)
+times `SpscRingBuffer` against `rigtorp::SPSCQueue` and
+`moodycamel::ReaderWriterQueue`. On one shared 4-vCPU VM it moved fewer items
+per second than both with GCC, and round-trip times overlapped; the
+[raw results](benchmarks/results/compare-linux-x86_64-2026-12-23/README.md)
+list what the run does and does not show.
 
 ## Performance harness
 

@@ -1,7 +1,7 @@
 # Releasing
 
 Only the maintainer tags a release. This page lists the steps so a release is
-the same every time. Nothing here has been run yet.
+the same every time. They were first used for 0.1.0 on 25 December 2026.
 
 ## Before tagging
 
